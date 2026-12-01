@@ -108,6 +108,8 @@ gamepakcontents_file_dir = os.path.join(cache_dir, "gamepakcontents.txt")
 rescomp_override_dir = os.path.join(config_dir, "rescomproot")
 main_config_file_dir = os.path.join(config_dir, "minify_config.json")
 mods_config_dir = os.path.join(config_dir, "mods.json")
+profiles_file_dir = os.path.join(config_dir, "profiles.json")
+mod_categories_file_dir = os.path.join(config_dir, "mod_categories.json")
 
 # links
 discord = "https://discord.com/invite/9867CPv7cy"

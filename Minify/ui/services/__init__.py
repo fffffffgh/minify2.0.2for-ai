@@ -3,6 +3,7 @@ from .dialog_service import DialogService
 from .mod_service import ModService
 from .patch_service import PatchService
 from .plugin_service import PluginService
+from .profile_service import ProfileService
 
 __all__ = [
     "ConfigService",
@@ -10,4 +11,5 @@ __all__ = [
     "ModService",
     "PatchService",
     "PluginService",
+    "ProfileService",
 ]

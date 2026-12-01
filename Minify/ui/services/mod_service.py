@@ -4,10 +4,26 @@ import os
 from typing import Any, Dict, List
 
 import vpk
-from core import base, config, localization, mods_shared, utils
+from core import base, categories, config, localization, mods_shared, utils
 
 
 class ModService:
+    @staticmethod
+    def get_categories() -> List[Dict[str, str]]:
+        """Ordered category definitions; display names come from ``name_key``."""
+        return categories.get_categories()
+
+    @staticmethod
+    def set_mod_categories(mod_name: str, cats: Any) -> Dict[str, Any]:
+        """Stores a user override for a mod. Pass None/[] to reset to the manifest value."""
+        from patch import manifest_utils
+
+        mod_path = os.path.join(base.mods_dir, mod_name)
+        cfg = manifest_utils.get_mod(mod_path) if os.path.isdir(mod_path) else {}
+        categories.set_override(mod_name, cats if isinstance(cats, (list, tuple)) else None)
+        resolved, source = categories.resolve(mod_name, cfg)
+        return {"name": mod_name, **categories.describe(resolved, source)}
+
     @staticmethod
     def get_mod_preview(mod_path: str) -> str | None:
         if not os.path.isdir(mod_path):
@@ -37,12 +53,14 @@ class ModService:
             conditions.disable_workshop_mods()
 
         mod_list = mods_shared.visually_available_mods
+        overrides = categories.read_overrides()
         mods_data = []
         for mod in mod_list:
             mod_path = os.path.join(base.mods_dir, mod)
             always = False
             untickable = False
             display_name = mod
+            cfg: Dict[str, Any] = {}
             if os.path.isdir(mod_path):
                 cfg = manifest_utils.get_mod(mod_path)
                 always = bool(cfg.get("always", False))
@@ -51,6 +69,7 @@ class ModService:
                 if not conditions.workshop_installed and conditions.is_workshop_required_mod(mod_path, cfg):
                     untickable = True
             preview = self.get_mod_preview(mod_path)
+            resolved, source = categories.resolve(mod, cfg, overrides)
             mods_data.append(
                 {
                     "name": mod,
@@ -59,6 +78,7 @@ class ModService:
                     "always": always,
                     "untickable": untickable,
                     "preview": preview,
+                    **categories.describe(resolved, source),
                 }
             )
         return mods_data
@@ -361,12 +381,15 @@ class ModService:
         methods = self.get_mod_methods(mod_name, mod_path)
 
         display_name = mod_name
+        cfg: Dict[str, Any] = {}
         if os.path.isdir(mod_path):
             from patch import manifest_utils
 
             cfg = manifest_utils.get_mod(mod_path)
             if isinstance(cfg, dict) and cfg.get("name"):
                 display_name = str(cfg["name"])
+
+        category_info = categories.describe(*categories.resolve(mod_name, cfg))
 
         if not os.path.isdir(mod_path):
             return {
@@ -377,6 +400,7 @@ class ModService:
                 "has_notes": False,
                 "has_preview": False,
                 "methods": methods,
+                **category_info,
             }
 
         notes_path = os.path.join(mod_path, "notes.md")
@@ -396,6 +420,7 @@ class ModService:
             "has_notes": bool(notes_content),
             "has_preview": bool(preview_data_url),
             "methods": methods,
+            **category_info,
         }
 
     def set_mods(self, data: Dict[str, bool]) -> bool:
