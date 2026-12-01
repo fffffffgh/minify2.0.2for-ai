@@ -15,6 +15,7 @@ class Api:
         self.config_service = ConfigService()
         self.plugin_service = PluginService()
         self.dialog_service = DialogService()
+        self.profile_service = ProfileService(self.mod_service)
 
     def set_window(self, window: Any) -> None:
         self.patch_service.set_window(window)
@@ -89,6 +90,27 @@ class Api:
 
     def set_mods(self, data: Dict[str, bool]) -> bool:
         return self.mod_service.set_mods(data)
+
+    def get_categories(self) -> List[Dict[str, str]]:
+        return self.mod_service.get_categories()
+
+    def set_mod_categories(self, mod_name: str, cats: Any) -> Dict[str, Any]:
+        return self.mod_service.set_mod_categories(mod_name, cats)
+
+    def get_profiles(self) -> Dict[str, Any]:
+        return self.profile_service.get_profiles()
+
+    def save_profile(self, name: str = "", profile_id: Optional[str] = None) -> Dict[str, Any]:
+        return self.profile_service.save_profile(name, profile_id)
+
+    def rename_profile(self, profile_id: str, name: str) -> Dict[str, Any]:
+        return self.profile_service.rename_profile(profile_id, name)
+
+    def delete_profile(self, profile_id: str) -> Dict[str, Any]:
+        return self.profile_service.delete_profile(profile_id)
+
+    def apply_profile(self, profile_id: str) -> Dict[str, Any]:
+        return self.profile_service.apply_profile(profile_id)
 
     def get_available_languages(self) -> List[str]:
         return self.config_service.get_available_languages()

@@ -454,6 +454,26 @@ mods_config_dir = os.path.join(config_dir, "mods.json")
 
 </details>
 
+### `profiles_file_dir`
+
+<details open><summary>Source</summary>
+
+```python
+profiles_file_dir = os.path.join(config_dir, "profiles.json")
+```
+
+</details>
+
+### `mod_categories_file_dir`
+
+<details open><summary>Source</summary>
+
+```python
+mod_categories_file_dir = os.path.join(config_dir, "mod_categories.json")
+```
+
+</details>
+
 ### `discord`
 
 <details open><summary>Source</summary>
