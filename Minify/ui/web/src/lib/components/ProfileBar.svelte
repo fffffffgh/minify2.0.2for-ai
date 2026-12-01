@@ -113,61 +113,92 @@
 <div class="profile-bar">
   <span class="profile-label">{$t("profile_title")}</span>
 
-  <select
-    class="profile-select"
-    bind:value={selected}
-    disabled={busy || profiles.length === 0}
-    title={$t("profile_title")}
-  >
-    <option value="">{$t("profile_none")}</option>
-    {#each profiles as profile (profile.id)}
-      <option value={profile.id}>{profile.name}</option>
-    {/each}
-  </select>
+  {#if profiles.length === 0}
+    <!-- Nothing saved yet: make the first step obvious instead of a disabled dropdown. -->
+    <button
+      type="button"
+      class="profile-btn profile-btn-text profile-btn-primary"
+      disabled={busy}
+      title={$t("profile_save_as_title")}
+      aria-label={$t("profile_create")}
+      on:click={openSaveAs}
+    >
+      <Plus size={13} />
+      <span>{$t("profile_create")}</span>
+    </button>
+  {:else}
+    <select
+      class="profile-select"
+      bind:value={selected}
+      disabled={busy}
+      title={$t("profile_select_hint")}
+      aria-label={$t("profile_title")}
+    >
+      <option value="">{$t("profile_none")}</option>
+      {#each profiles as profile (profile.id)}
+        <option value={profile.id}>{profile.name}</option>
+      {/each}
+    </select>
 
-  <button
-    type="button"
-    class="profile-btn"
-    disabled={!selected || busy}
-    title={$t("profile_apply")}
-    on:click={applyProfile}
-  >
-    <Check size={13} />
-  </button>
-  <button
-    type="button"
-    class="profile-btn"
-    disabled={!selected || busy}
-    title={$t("profile_save_title")}
-    on:click={saveProfile}
-  >
-    <Save size={13} />
-  </button>
-  <button type="button" class="profile-btn" disabled={busy} title={$t("profile_save_as_title")} on:click={openSaveAs}>
-    <Plus size={13} />
-  </button>
-  <button
-    type="button"
-    class="profile-btn"
-    disabled={!selected || busy}
-    title={$t("profile_rename")}
-    on:click={openRename}
-  >
-    <Pencil size={13} />
-  </button>
-  <button
-    type="button"
-    class="profile-btn profile-btn-danger"
-    disabled={!selected || busy}
-    title={$t("profile_delete_title")}
-    on:click={openDelete}
-  >
-    <Trash2 size={13} />
-  </button>
+    <button
+      type="button"
+      class="profile-btn profile-btn-text"
+      disabled={!selected || busy}
+      title={$t("profile_apply")}
+      aria-label={$t("profile_apply")}
+      on:click={applyProfile}
+    >
+      <Check size={13} />
+      <span>{$t("profile_apply")}</span>
+    </button>
+    <button
+      type="button"
+      class="profile-btn profile-btn-text"
+      disabled={!selected || busy}
+      title={$t("profile_save_title")}
+      aria-label={$t("profile_save")}
+      on:click={saveProfile}
+    >
+      <Save size={13} />
+      <span>{$t("profile_save")}</span>
+    </button>
+    <button
+      type="button"
+      class="profile-btn"
+      disabled={busy}
+      title={$t("profile_save_as_title")}
+      aria-label={$t("profile_save_as")}
+      on:click={openSaveAs}
+    >
+      <Plus size={13} />
+    </button>
+    <button
+      type="button"
+      class="profile-btn"
+      disabled={!selected || busy}
+      title={$t("profile_rename")}
+      aria-label={$t("profile_rename")}
+      on:click={openRename}
+    >
+      <Pencil size={13} />
+    </button>
+    <button
+      type="button"
+      class="profile-btn profile-btn-danger"
+      disabled={!selected || busy}
+      title={$t("profile_delete_title")}
+      aria-label={$t("profile_delete_title")}
+      on:click={openDelete}
+    >
+      <Trash2 size={13} />
+    </button>
+  {/if}
 
   <div class="profile-status">
     {#if error}
       <span class="status-error" title={error}>{error}</span>
+    {:else if profiles.length === 0}
+      <span class="status-hint">{$t("profile_empty_hint")}</span>
     {:else if selectedProfile && selectedProfile.missing.length > 0}
       <span class="status-warning">
         {$t("profile_missing_mods", [String(selectedProfile.missing.length)])}
@@ -254,6 +285,18 @@
     border-color: var(--log-error, #c0392b);
   }
 
+  .profile-btn-text {
+    width: auto;
+    gap: 5px;
+    padding: 0 8px;
+    font-size: 12px;
+  }
+
+  .profile-btn-primary {
+    border-color: var(--accent, #ffd55e);
+    font-weight: 600;
+  }
+
   .profile-status {
     margin-left: auto;
     display: flex;
@@ -265,11 +308,17 @@
 
   .status-dirty,
   .status-warning,
-  .status-error {
+  .status-error,
+  .status-hint {
     font-size: 11px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+
+  .status-hint {
+    color: var(--text-muted, #888888);
+    font-style: italic;
   }
 
   .status-dirty {
