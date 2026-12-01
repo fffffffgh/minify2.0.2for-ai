@@ -6,9 +6,11 @@
   import FileTree from "./FileTree.svelte";
   import { t } from "../i18n";
   import { localeStore } from "../stores/locale";
+  import { categoriesStore, type CategorySource } from "../stores/mods";
 
   export let modName: string | null = null;
   export let onClose: () => void;
+  export let onCategoriesChanged: (() => void) | undefined = undefined;
 
   interface ModMethod {
     name: string;
@@ -19,19 +21,32 @@
     highlightedLines?: string[];
   }
 
+  interface ModCategoryResult {
+    categories: string[];
+    category_source: CategorySource;
+  }
+
   let loading = true;
   let previewLightboxOpen = false;
-  let details: {
-    name: string;
-    display_name?: string;
-    notes: string | null;
-    preview: string | null;
-    has_notes: boolean;
-    has_preview: boolean;
-    methods?: ModMethod[];
-  } | null = null;
+  let details:
+    | ({
+        name: string;
+        display_name?: string;
+        notes: string | null;
+        preview: string | null;
+        has_notes: boolean;
+        has_preview: boolean;
+        methods?: ModMethod[];
+      } & Partial<ModCategoryResult>)
+    | null = null;
+
+  let primaryCategory = "other";
+  let categoryTags: string[] = [];
+  let savingCategories = false;
 
   $: displayName = details?.display_name || details?.name || modName;
+  $: availableCategories = $categoriesStore;
+  $: tagCandidates = availableCategories.filter((category) => category.id !== primaryCategory);
 
   marked.setOptions({
     gfm: true,
@@ -169,6 +184,7 @@
             ...res,
             methods: prepareMethods(res.methods || []),
           };
+          syncCategorySelection(details);
         }
       }
     } catch (err) {
@@ -176,6 +192,39 @@
     } finally {
       loading = false;
     }
+  }
+
+  function syncCategorySelection(res: Partial<ModCategoryResult>) {
+    const cats = Array.isArray(res.categories) ? res.categories : [];
+    primaryCategory = cats[0] ?? "other";
+    categoryTags = cats.slice(1);
+  }
+
+  async function saveCategories(cats: string[] | null) {
+    if (!modName || !details) return;
+    savingCategories = true;
+    try {
+      const res = await window.pywebview?.api?.set_mod_categories?.(modName, cats);
+      if (res) {
+        details = { ...details, categories: res.categories, category_source: res.category_source };
+        syncCategorySelection(res);
+        if (onCategoriesChanged) onCategoriesChanged();
+      }
+    } catch (err) {
+      console.error("Failed to update mod categories:", err);
+    } finally {
+      savingCategories = false;
+    }
+  }
+
+  function changePrimaryCategory() {
+    categoryTags = categoryTags.filter((id) => id !== primaryCategory);
+    saveCategories([primaryCategory, ...categoryTags]);
+  }
+
+  function toggleCategoryTag(id: string) {
+    categoryTags = categoryTags.includes(id) ? categoryTags.filter((tag) => tag !== id) : [...categoryTags, id];
+    saveCategories([primaryCategory, ...categoryTags]);
   }
 
   function handleKeyDown(e: KeyboardEvent) {
@@ -228,6 +277,50 @@
         {#if loading}
           <div class="loading-state">{$t("loading")}</div>
         {:else if details}
+          <div class="category-section">
+            <div class="category-row">
+              <span class="category-label">{$t("category_title")}</span>
+              <select
+                class="category-select"
+                bind:value={primaryCategory}
+                disabled={savingCategories}
+                on:change={changePrimaryCategory}
+              >
+                {#each availableCategories as category (category.id)}
+                  <option value={category.id}>{$t(category.name_key)}</option>
+                {/each}
+              </select>
+              {#if details.category_source === "default"}
+                <span class="category-hint">{$t("category_not_set")}</span>
+              {/if}
+              <button
+                class="category-reset"
+                type="button"
+                disabled={savingCategories || details.category_source !== "override"}
+                title={$t("category_reset")}
+                on:click={() => saveCategories(null)}
+              >
+                {$t("category_reset")}
+              </button>
+            </div>
+            <div class="category-row">
+              <span class="category-label">{$t("category_tags_title")}</span>
+              <div class="category-tags">
+                {#each tagCandidates as category (category.id)}
+                  <button
+                    type="button"
+                    class="category-tag"
+                    class:active={categoryTags.includes(category.id)}
+                    disabled={savingCategories}
+                    on:click={() => toggleCategoryTag(category.id)}
+                  >
+                    {$t(category.name_key)}
+                  </button>
+                {/each}
+              </div>
+            </div>
+          </div>
+
           {#if (details.has_preview && details.preview) || (details.has_notes && details.notes)}
             <div
               class="mod-overview"
@@ -429,6 +522,103 @@
     text-align: center;
     font-size: 13px;
     color: var(--text-secondary, #666);
+  }
+
+  .category-section {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 12px;
+    border: 1px solid var(--border-color, #000);
+    background: var(--bg-secondary, #f4f4f4);
+    box-sizing: border-box;
+    font-size: 12px;
+  }
+
+  .category-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-height: 22px;
+  }
+
+  .category-label {
+    min-width: 110px;
+    color: var(--text-secondary, #666);
+  }
+
+  .category-select {
+    height: 22px;
+    padding: 0 4px;
+    border: 1px solid var(--input-border, #000);
+    background: var(--input-bg, #fff);
+    color: var(--input-text, #000);
+    font-size: 12px;
+    box-sizing: border-box;
+    cursor: pointer;
+  }
+
+  .category-hint {
+    font-size: 11px;
+    font-style: italic;
+    color: var(--text-muted, #888);
+  }
+
+  .category-reset {
+    margin-left: auto;
+    height: 22px;
+    padding: 0 8px;
+    border: 1px solid var(--btn-border, #000);
+    background: var(--btn-bg, #fff);
+    color: var(--btn-text, #000);
+    font-size: 11px;
+    cursor: pointer;
+    line-height: 1;
+  }
+
+  .category-reset:hover:not(:disabled) {
+    background: var(--btn-hover-bg, #f0f0f0);
+  }
+
+  .category-reset:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .category-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    flex: 1;
+    min-width: 0;
+  }
+
+  .category-tag {
+    height: 20px;
+    padding: 0 7px;
+    border: 1px solid var(--btn-border, #000);
+    background: var(--btn-bg, #fff);
+    color: var(--btn-text, #000);
+    font-size: 11px;
+    line-height: 1;
+    cursor: pointer;
+  }
+
+  .category-tag:hover:not(:disabled) {
+    background: var(--btn-hover-bg, #f0f0f0);
+  }
+
+  .category-tag.active {
+    background: var(--bg-tertiary, #e8e8e8);
+    border-color: var(--accent, #ffd55e);
+    font-weight: 600;
+  }
+
+  .category-tag:disabled {
+    opacity: 0.5;
+    cursor: wait;
   }
 
   .mod-overview {

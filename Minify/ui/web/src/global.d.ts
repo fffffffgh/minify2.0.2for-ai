@@ -1,5 +1,7 @@
 /// <reference types="vite/client" />
 
+import type { ProfilesPayload } from "./lib/types";
+
 export {};
 
 declare global {
@@ -34,6 +36,8 @@ declare global {
             always?: boolean;
             untickable?: boolean;
             preview?: string | null;
+            categories?: string[];
+            category_source?: "override" | "manifest" | "default";
           }>
         >;
         get_mod_details: (
@@ -46,6 +50,8 @@ declare global {
           preview: string | null;
           has_notes: boolean;
           has_preview: boolean;
+          categories?: string[];
+          category_source?: "override" | "manifest" | "default";
           methods?: Array<{
             name: string;
             type: "tree" | "json" | "blacklist" | "css" | "python" | "xml" | "text";
@@ -58,6 +64,16 @@ declare global {
         set_locale: (lang: string) => Promise<boolean>;
         set_game_language: (lang: string) => Promise<boolean>;
         set_mods: (data: Record<string, boolean>) => Promise<boolean>;
+        get_categories: () => Promise<Array<{ id: string; name_key: string }>>;
+        set_mod_categories: (
+          modName: string,
+          categories: string[] | null,
+        ) => Promise<{ name: string; categories: string[]; category_source: "override" | "manifest" | "default" }>;
+        get_profiles: () => Promise<ProfilesPayload>;
+        save_profile: (name?: string, profileId?: string | null) => Promise<ProfilesPayload>;
+        rename_profile: (profileId: string, name: string) => Promise<ProfilesPayload>;
+        delete_profile: (profileId: string) => Promise<ProfilesPayload>;
+        apply_profile: (profileId: string) => Promise<ProfilesPayload>;
         start_patch: () => Promise<{ status: string }>;
         start_uninstall: (remove_everything?: boolean) => Promise<{ status: string }>;
         open_url?: (url: string) => Promise<void> | void;

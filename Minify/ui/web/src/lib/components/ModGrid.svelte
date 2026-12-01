@@ -1,16 +1,32 @@
 <script lang="ts">
-  import { modsStore } from "../stores/mods";
+  import { onMount } from "svelte";
+  import { modsStore, categoriesStore, modPrimaryCategory, ALL_MODS_FILTER } from "../stores/mods";
+  import type { ModItem } from "../stores/mods";
   import { localeStore } from "../stores/locale";
   import { t } from "../i18n";
   import { refreshMods } from "../api";
   import ModCard from "./ModCard.svelte";
   import ModDetailsModal from "./ModDetailsModal.svelte";
+  import CategoryBar from "./CategoryBar.svelte";
+  import ProfileBar from "./ProfileBar.svelte";
 
   export let onSaveMods: ((data: Record<string, boolean>) => void) | undefined = undefined;
 
+  const CATEGORY_FILTER_STATE_KEY = "mods_category_filter";
+
   let searchQuery = "";
+  let selectedCategory = ALL_MODS_FILTER;
   let selectedModForDetails: string | null = null;
   let isRefreshing = false;
+
+  onMount(() => {
+    window.pywebview?.api
+      ?.get_state?.(CATEGORY_FILTER_STATE_KEY, ALL_MODS_FILTER)
+      .then((value) => {
+        if (typeof value === "string") selectedCategory = value;
+      })
+      .catch(() => {});
+  });
 
   async function handleRefresh() {
     if (isRefreshing) return;
@@ -25,11 +41,33 @@
   }
 
   $: mods = $modsStore;
+  $: categories = $categoriesStore;
+
+  $: categoryCounts = mods.reduce<Record<string, number>>((acc, mod) => {
+    const primary = modPrimaryCategory(mod);
+    acc[primary] = (acc[primary] ?? 0) + 1;
+    return acc;
+  }, {});
+
+  function categoryLabel(id: string): string {
+    const def = categories.find((category) => category.id === id);
+    return def ? $t(def.name_key) : id;
+  }
 
   $: filteredMods = mods.filter((mod) => {
+    if (selectedCategory !== ALL_MODS_FILTER && modPrimaryCategory(mod) !== selectedCategory) {
+      return false;
+    }
     const q = searchQuery.toLowerCase().trim();
+    if (!q) return true;
     return (mod.display_name && mod.display_name.toLowerCase().includes(q)) || mod.name.toLowerCase().includes(q);
   });
+
+  function handleSelectCategory(id: string) {
+    selectedCategory = id;
+    const result = window.pywebview?.api?.set_state?.(CATEGORY_FILTER_STATE_KEY, id);
+    if (result) result.catch(() => {});
+  }
 
   async function toggleMod(modName: string, enabled: boolean) {
     const updated = mods.map((m) => (m.name === modName ? { ...m, enabled } : m));
@@ -55,6 +93,14 @@
   function closeDetails() {
     selectedModForDetails = null;
   }
+
+  function cardProps(mod: ModItem) {
+    return {
+      categoryLabel: categoryLabel(modPrimaryCategory(mod)),
+      categoryTags: (mod.categories ?? []).slice(1).map((id) => categoryLabel(id)),
+      categorySource: mod.category_source ?? "default",
+    };
+  }
 </script>
 
 <div class="mod-grid-container">
@@ -78,8 +124,18 @@
     </div>
   </div>
 
+  <ProfileBar />
+
+  <CategoryBar
+    selected={selectedCategory}
+    counts={categoryCounts}
+    total={mods.length}
+    onSelect={handleSelectCategory}
+  />
+
   <div class="mod-grid">
     {#each filteredMods as mod (mod.name)}
+      {@const props = cardProps(mod)}
       <ModCard
         name={mod.name}
         displayName={mod.display_name}
@@ -87,13 +143,19 @@
         always={mod.always}
         untickable={mod.untickable}
         preview={mod.preview}
+        categoryLabel={props.categoryLabel}
+        categoryTags={props.categoryTags}
+        categorySource={props.categorySource}
         ontoggle={(value) => toggleMod(mod.name, value)}
         onDetails={openDetails}
       />
     {/each}
+    {#if filteredMods.length === 0}
+      <div class="empty-grid">{$t("label_no_mods_match")}</div>
+    {/if}
   </div>
 
-  <ModDetailsModal modName={selectedModForDetails} onClose={closeDetails} />
+  <ModDetailsModal modName={selectedModForDetails} onClose={closeDetails} onCategoriesChanged={refreshMods} />
 </div>
 
 <style>
@@ -220,5 +282,13 @@
     padding: 8px;
     overflow-y: auto;
     flex: 1;
+  }
+
+  .empty-grid {
+    grid-column: 1 / -1;
+    padding: 32px 8px;
+    text-align: center;
+    font-size: 13px;
+    color: var(--text-muted, #888888);
   }
 </style>

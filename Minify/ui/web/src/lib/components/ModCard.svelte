@@ -6,6 +6,9 @@
   export let always: boolean = false;
   export let untickable: boolean = false;
   export let preview: string | null | undefined = undefined;
+  export let categoryLabel: string | undefined = undefined;
+  export let categoryTags: string[] = [];
+  export let categorySource: "override" | "manifest" | "default" = "default";
   export let ontoggle: (value: boolean) => void;
   export let onDetails: ((name: string) => void) | undefined = undefined;
 
@@ -13,6 +16,8 @@
   $: initialLetter = (
     (effectiveName || "").replace(/^[^a-zA-Z0-9]+/, "").charAt(0) || (effectiveName || "").charAt(0)
   ).toUpperCase();
+  $: categoryTitle =
+    categoryLabel && categorySource === "default" ? `${categoryLabel} (${$t("category_not_set")})` : categoryLabel;
 
   function handleToggle() {
     if (always || untickable) return;
@@ -49,6 +54,16 @@
     {:else}
       <div class="preview-placeholder">
         <span class="placeholder-letter">{initialLetter}</span>
+      </div>
+    {/if}
+    {#if categoryLabel}
+      <div class="category-badges">
+        <span class="category-badge" class:unset={categorySource === "default"} title={categoryTitle}>
+          {categoryLabel}
+        </span>
+        {#each categoryTags as tag (tag)}
+          <span class="category-badge tag" title={`${$t("category_tags_title")}: ${tag}`}>{tag}</span>
+        {/each}
       </div>
     {/if}
   </div>
@@ -114,6 +129,7 @@
   }
 
   .preview-container {
+    position: relative;
     height: 60px;
     width: 100%;
     overflow: hidden;
@@ -127,6 +143,40 @@
     height: 100%;
     object-fit: cover;
     display: block;
+  }
+
+  .category-badges {
+    position: absolute;
+    left: 4px;
+    bottom: 4px;
+    display: flex;
+    gap: 3px;
+    max-width: calc(100% - 8px);
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .category-badge {
+    font-size: 10px;
+    line-height: 14px;
+    padding: 0 5px;
+    background: var(--bg-secondary, #f4f4f4);
+    color: var(--text-primary, #000);
+    border: 1px solid var(--border-color, #000);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+
+  .category-badge.tag {
+    background: var(--bg-tertiary, #e8e8e8);
+    color: var(--text-secondary, #666);
+  }
+
+  .category-badge.unset {
+    font-style: italic;
+    color: var(--text-muted, #888888);
   }
 
   .preview-placeholder {

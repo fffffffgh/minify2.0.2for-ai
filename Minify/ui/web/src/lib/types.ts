@@ -26,3 +26,19 @@ export interface UpdateInfo {
   isPrerelease: boolean;
   publishedAt?: string;
 }
+
+export interface Profile {
+  id: string;
+  name: string;
+  created_at: number;
+  updated_at: number;
+  /** Enabled state per installed mod folder name. */
+  mods: Record<string, boolean>;
+  /** Profile entries whose mods are no longer installed. */
+  missing: string[];
+}
+
+export interface ProfilesPayload {
+  active: string | null;
+  profiles: Profile[];
+}

@@ -1,5 +1,6 @@
-import { modsStore } from "./stores/mods";
+import { categoriesStore, modsStore } from "./stores/mods";
 import { localeStore } from "./stores/locale";
+import { profilesStore } from "./stores/profiles";
 
 export async function refreshMods() {
   try {
@@ -9,6 +10,30 @@ export async function refreshMods() {
     }
   } catch (err) {
     console.error("Failed to refresh mods grid:", err);
+  }
+}
+
+export async function refreshCategories() {
+  try {
+    if (window.pywebview?.api?.get_categories) {
+      const categories = await window.pywebview.api.get_categories();
+      if (Array.isArray(categories)) categoriesStore.set(categories);
+    }
+  } catch (err) {
+    console.error("Failed to refresh mod categories:", err);
+  }
+}
+
+export async function refreshProfiles() {
+  try {
+    if (window.pywebview?.api?.get_profiles) {
+      const payload = await window.pywebview.api.get_profiles();
+      if (payload && Array.isArray(payload.profiles)) {
+        profilesStore.set({ active: payload.active ?? null, profiles: payload.profiles });
+      }
+    }
+  } catch (err) {
+    console.error("Failed to refresh profiles:", err);
   }
 }
 
@@ -100,6 +125,8 @@ export async function loadApiData(currentLang: string): Promise<{
     api.is_patching(),
     api.get_mods(),
     api.get_localization(targetUiLang),
+    refreshCategories(),
+    refreshProfiles(),
   ]);
 
   if (Array.isArray(initialLogs)) logs = initialLogs;
