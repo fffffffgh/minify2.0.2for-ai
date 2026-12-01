@@ -1,4 +1,5 @@
 {
+  "categories": ["effects"],
   "settings": [
     {
       "key": "disable_courier_particles",

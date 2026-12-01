@@ -1,4 +1,5 @@
 {
+  "categories": ["interface"],
   "settings": [
     {
       "key": "remove_player_detail_transition",

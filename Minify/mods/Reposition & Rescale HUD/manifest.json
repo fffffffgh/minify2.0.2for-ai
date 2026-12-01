@@ -1,4 +1,5 @@
 {
+  "categories": ["interface"],
   "settings": [
     {
       "key": "top_bar_scale",

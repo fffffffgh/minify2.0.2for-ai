@@ -1,4 +1,5 @@
 {
+  "categories": ["interface"],
   "settings": [
     {
       "key": "enable_web_buttons",
