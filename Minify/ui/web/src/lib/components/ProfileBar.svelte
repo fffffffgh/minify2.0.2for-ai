@@ -7,7 +7,7 @@
   import { profilesStore, profileDirty } from "../stores/profiles";
   import ProfilePromptModal from "./ProfilePromptModal.svelte";
 
-  type PromptAction = "save-as" | "rename" | "delete" | "clear-mods" | "uncheck-all";
+  type PromptAction = "save-as" | "rename" | "delete" | "clear-mods" | "uncheck-all" | "info";
 
   interface Prompt {
     mode: "text" | "confirm";
@@ -17,6 +17,7 @@
     placeholder?: string;
     confirmLabel: string;
     cancelLabel?: string;
+    hideCancel?: boolean;
     action: PromptAction;
   }
 
@@ -93,6 +94,9 @@
       }
       await Promise.all([refreshMods(), refreshProfiles()]);
       onModsUpdated?.();
+      if (result && result.removed.length === 0 && result.failed.length === 0) {
+        openNothingToDelete();
+      }
     });
   }
 
@@ -125,6 +129,8 @@
         return;
       case "uncheck-all":
         uncheckAllMods();
+        return;
+      case "info":
         return;
     }
   }
@@ -163,8 +169,23 @@
     };
   }
 
+  function openNothingToDelete() {
+    prompt = {
+      mode: "confirm",
+      title: $t("mods_clear_all_title"),
+      message: $t("mods_clear_all_nothing"),
+      value: "",
+      confirmLabel: $t("button_ok"),
+      hideCancel: true,
+      action: "info",
+    };
+  }
+
   function openClearAll() {
-    if (deletableMods.length === 0) return;
+    if (deletableMods.length === 0) {
+      openNothingToDelete();
+      return;
+    }
     prompt = {
       mode: "confirm",
       title: $t("mods_clear_all_title"),
@@ -272,18 +293,19 @@
     >
       <Trash2 size={13} />
     </button>
-    <button
-      type="button"
-      class="profile-btn profile-btn-text profile-btn-danger"
-      disabled={isPatching || busy || deletableMods.length === 0}
-      title={$t("mods_clear_all_title")}
-      aria-label={$t("mods_clear_all")}
-      on:click={openClearAll}
-    >
-      <Eraser size={13} />
-      <span>{$t("mods_clear_all")}</span>
-    </button>
   {/if}
+
+  <button
+    type="button"
+    class="profile-btn profile-btn-text profile-btn-danger"
+    disabled={isPatching || busy}
+    title={$t("mods_clear_all_title")}
+    aria-label={$t("mods_clear_all")}
+    on:click={openClearAll}
+  >
+    <Eraser size={13} />
+    <span>{$t("mods_clear_all")}</span>
+  </button>
 
   <button
     type="button"
@@ -321,6 +343,7 @@
     placeholder={prompt.placeholder ?? ""}
     confirmLabel={prompt.confirmLabel}
     cancelLabel={prompt.cancelLabel ?? ""}
+    hideCancel={prompt.hideCancel ?? false}
     on:confirm={(e) => handleConfirm(e.detail)}
     on:cancel={() => (prompt = null)}
   />

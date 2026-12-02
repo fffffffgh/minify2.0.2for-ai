@@ -9,6 +9,8 @@
   export let placeholder = "";
   export let confirmLabel = "";
   export let cancelLabel = "";
+  /** Informational prompt with a single button (the backdrop, Escape and × still close it). */
+  export let hideCancel: boolean = false;
 
   const dispatch = createEventDispatcher<{ confirm: string; cancel: void }>();
 
@@ -88,8 +90,11 @@
     </div>
 
     <footer class="modal-footer">
-      <button class="btn" type="button" on:click={() => dispatch("cancel")}>{cancelLabel || $t("button_cancel")}</button
-      >
+      {#if !hideCancel}
+        <button class="btn" type="button" on:click={() => dispatch("cancel")}>
+          {cancelLabel || $t("button_cancel")}
+        </button>
+      {/if}
       <button
         class="btn btn-primary"
         type="button"
