@@ -11,6 +11,8 @@
   import ProfileBar from "./ProfileBar.svelte";
 
   export let onSaveMods: ((data: Record<string, boolean>) => void) | undefined = undefined;
+  /** Called after a profile action changed the enabled mods (so plugins can refresh). */
+  export let onModsUpdated: (() => void) | undefined = undefined;
 
   const CATEGORY_FILTER_STATE_KEY = "mods_category_filter";
 
@@ -124,7 +126,7 @@
     </div>
   </div>
 
-  <ProfileBar />
+  <ProfileBar {onModsUpdated} />
 
   <CategoryBar
     selected={selectedCategory}

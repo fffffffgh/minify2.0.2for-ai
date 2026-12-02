@@ -1,9 +1,13 @@
 <script lang="ts">
-  import { Check, Pencil, Plus, Save, Trash2 } from "lucide-svelte";
+  import { get } from "svelte/store";
+  import { Check, Eraser, Pencil, Plus, Save, Square, Trash2 } from "lucide-svelte";
   import { t } from "../i18n";
   import { refreshMods, refreshProfiles } from "../api";
+  import { modsStore } from "../stores/mods";
   import { profilesStore, profileDirty } from "../stores/profiles";
   import ProfilePromptModal from "./ProfilePromptModal.svelte";
+
+  type PromptAction = "save-as" | "rename" | "delete" | "clear-all" | "uncheck-all";
 
   interface Prompt {
     mode: "text" | "confirm";
@@ -12,8 +16,11 @@
     value: string;
     placeholder?: string;
     confirmLabel: string;
-    action: "save-as" | "rename" | "delete";
+    cancelLabel?: string;
+    action: PromptAction;
   }
+
+  export let onModsUpdated: (() => void) | undefined = undefined;
 
   let selected = "";
   let busy = false;
@@ -24,6 +31,8 @@
   $: selectedProfile = profiles.find((profile) => profile.id === selected) ?? null;
   $: isActive = selected !== "" && selected === $profilesStore.active;
   $: dirty = isActive && $profileDirty;
+  // Only mods the user can actually toggle count for "Uncheck the boxes".
+  $: anyToggleableEnabled = $modsStore.some((mod) => mod.enabled && !mod.always && !mod.untickable);
   // Keep the dropdown in sync with the profile that was applied / saved last.
   $: selected = $profilesStore.active ?? "";
 
@@ -46,6 +55,7 @@
     run(async () => {
       await window.pywebview?.api?.apply_profile?.(selected);
       await Promise.all([refreshProfiles(), refreshMods()]);
+      onModsUpdated?.();
     });
   }
 
@@ -57,22 +67,55 @@
     });
   }
 
+  function uncheckAllMods() {
+    run(async () => {
+      // always-on and workshop-locked mods are skipped by the backend, like in the grid.
+      const payload: Record<string, boolean> = {};
+      for (const mod of get(modsStore)) payload[mod.name] = false;
+      await window.pywebview?.api?.set_mods?.(payload);
+      await refreshMods();
+      onModsUpdated?.();
+    });
+  }
+
+  function clearAllProfiles() {
+    run(async () => {
+      await window.pywebview?.api?.clear_profiles?.();
+      await refreshProfiles();
+    });
+  }
+
   function handleConfirm(value: string) {
     const current = prompt;
     prompt = null;
     if (!current) return;
-    const name = current.action === "delete" ? "" : value;
 
-    run(async () => {
-      if (current.action === "save-as") {
-        await window.pywebview?.api?.save_profile?.(name);
-      } else if (current.action === "rename") {
-        await window.pywebview?.api?.rename_profile?.(selected, name);
-      } else {
-        await window.pywebview?.api?.delete_profile?.(selected);
-      }
-      await refreshProfiles();
-    });
+    switch (current.action) {
+      case "save-as":
+        run(async () => {
+          await window.pywebview?.api?.save_profile?.(value);
+          await refreshProfiles();
+        });
+        return;
+      case "rename":
+        run(async () => {
+          await window.pywebview?.api?.rename_profile?.(selected, value);
+          await refreshProfiles();
+        });
+        return;
+      case "delete":
+        run(async () => {
+          await window.pywebview?.api?.delete_profile?.(selected);
+          await refreshProfiles();
+        });
+        return;
+      case "clear-all":
+        clearAllProfiles();
+        return;
+      case "uncheck-all":
+        uncheckAllMods();
+        return;
+    }
   }
 
   function openSaveAs() {
@@ -106,6 +149,32 @@
       value: "",
       confirmLabel: $t("profile_delete"),
       action: "delete",
+    };
+  }
+
+  function openClearAll() {
+    if (profiles.length === 0) return;
+    prompt = {
+      mode: "confirm",
+      title: $t("profile_clear_all_title"),
+      message: $t("profile_clear_all_confirm", [String(profiles.length)]),
+      value: "",
+      confirmLabel: $t("button_yes"),
+      cancelLabel: $t("button_no"),
+      action: "clear-all",
+    };
+  }
+
+  function openUncheckAll() {
+    if (!anyToggleableEnabled) return;
+    prompt = {
+      mode: "confirm",
+      title: $t("mods_uncheck_all_title"),
+      message: $t("mods_uncheck_all_confirm"),
+      value: "",
+      confirmLabel: $t("button_yes"),
+      cancelLabel: $t("button_no"),
+      action: "uncheck-all",
     };
   }
 </script>
@@ -192,7 +261,30 @@
     >
       <Trash2 size={13} />
     </button>
+    <button
+      type="button"
+      class="profile-btn profile-btn-text profile-btn-danger"
+      disabled={busy}
+      title={$t("profile_clear_all_title")}
+      aria-label={$t("profile_clear_all")}
+      on:click={openClearAll}
+    >
+      <Eraser size={13} />
+      <span>{$t("profile_clear_all")}</span>
+    </button>
   {/if}
+
+  <button
+    type="button"
+    class="profile-btn profile-btn-text"
+    disabled={!anyToggleableEnabled || busy}
+    title={$t("mods_uncheck_all_title")}
+    aria-label={$t("mods_uncheck_all")}
+    on:click={openUncheckAll}
+  >
+    <Square size={13} />
+    <span>{$t("mods_uncheck_all")}</span>
+  </button>
 
   <div class="profile-status">
     {#if error}
@@ -217,6 +309,7 @@
     value={prompt.value}
     placeholder={prompt.placeholder ?? ""}
     confirmLabel={prompt.confirmLabel}
+    cancelLabel={prompt.cancelLabel ?? ""}
     on:confirm={(e) => handleConfirm(e.detail)}
     on:cancel={() => (prompt = null)}
   />
@@ -227,8 +320,8 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    height: 28px;
-    padding: 0 8px;
+    min-height: 28px;
+    padding: 3px 8px;
     border-bottom: 1px solid var(--border-color, #000);
     box-sizing: border-box;
     font-size: 12px;
@@ -264,6 +357,8 @@
     color: var(--btn-text, #000);
     cursor: pointer;
     box-sizing: border-box;
+    white-space: nowrap;
+    flex-shrink: 0;
   }
 
   .profile-btn:hover:not(:disabled) {

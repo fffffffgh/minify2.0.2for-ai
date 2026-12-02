@@ -8,6 +8,7 @@
   export let value = "";
   export let placeholder = "";
   export let confirmLabel = "";
+  export let cancelLabel = "";
 
   const dispatch = createEventDispatcher<{ confirm: string; cancel: void }>();
 
@@ -87,7 +88,8 @@
     </div>
 
     <footer class="modal-footer">
-      <button class="btn" type="button" on:click={() => dispatch("cancel")}>{$t("button_cancel")}</button>
+      <button class="btn" type="button" on:click={() => dispatch("cancel")}>{cancelLabel || $t("button_cancel")}</button
+      >
       <button
         class="btn btn-primary"
         type="button"

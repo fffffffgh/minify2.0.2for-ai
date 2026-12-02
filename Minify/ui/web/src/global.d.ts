@@ -73,6 +73,7 @@ declare global {
         save_profile: (name?: string, profileId?: string | null) => Promise<ProfilesPayload>;
         rename_profile: (profileId: string, name: string) => Promise<ProfilesPayload>;
         delete_profile: (profileId: string) => Promise<ProfilesPayload>;
+        clear_profiles: () => Promise<ProfilesPayload>;
         apply_profile: (profileId: string) => Promise<ProfilesPayload>;
         start_patch: () => Promise<{ status: string }>;
         start_uninstall: (remove_everything?: boolean) => Promise<{ status: string }>;

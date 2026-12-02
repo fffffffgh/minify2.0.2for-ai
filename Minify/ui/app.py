@@ -118,6 +118,9 @@ class Api:
     def delete_profile(self, profile_id: str) -> Dict[str, Any]:
         return self.profile_service.delete_profile(profile_id)
 
+    def clear_profiles(self) -> Dict[str, Any]:
+        return self.profile_service.clear_profiles()
+
     def apply_profile(self, profile_id: str) -> Dict[str, Any]:
         return self.profile_service.apply_profile(profile_id)
 

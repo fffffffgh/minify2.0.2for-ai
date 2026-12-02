@@ -449,6 +449,10 @@
     });
   }
 
+  function handleModsUpdated() {
+    broadcastToPlugins({ type: "MODS_UPDATED" });
+  }
+
   async function handleSaveMods(data: Record<string, boolean>) {
     try {
       await window.pywebview?.api?.set_mods(data);
@@ -629,7 +633,7 @@
 
   <main class="content-area">
     <div class="tab-pane" class:hidden={activeTab !== "mods"}>
-      <ModGrid onSaveMods={handleSaveMods} />
+      <ModGrid onSaveMods={handleSaveMods} onModsUpdated={handleModsUpdated} />
     </div>
 
     <div class="tab-pane" class:hidden={activeTab !== "terminal"}>
