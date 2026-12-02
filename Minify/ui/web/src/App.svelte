@@ -633,7 +633,7 @@
 
   <main class="content-area">
     <div class="tab-pane" class:hidden={activeTab !== "mods"}>
-      <ModGrid onSaveMods={handleSaveMods} onModsUpdated={handleModsUpdated} />
+      <ModGrid onSaveMods={handleSaveMods} onModsUpdated={handleModsUpdated} {isPatching} />
     </div>
 
     <div class="tab-pane" class:hidden={activeTab !== "terminal"}>

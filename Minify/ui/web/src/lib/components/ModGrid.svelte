@@ -13,6 +13,8 @@
   export let onSaveMods: ((data: Record<string, boolean>) => void) | undefined = undefined;
   /** Called after a profile action changed the enabled mods (so plugins can refresh). */
   export let onModsUpdated: (() => void) | undefined = undefined;
+  /** Patch/uninstall in progress: destructive mod actions are blocked. */
+  export let isPatching: boolean = false;
 
   const CATEGORY_FILTER_STATE_KEY = "mods_category_filter";
 
@@ -126,7 +128,7 @@
     </div>
   </div>
 
-  <ProfileBar {onModsUpdated} />
+  <ProfileBar {onModsUpdated} {isPatching} />
 
   <CategoryBar
     selected={selectedCategory}

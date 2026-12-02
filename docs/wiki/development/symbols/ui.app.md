@@ -109,6 +109,11 @@ class Api:
     def delete_profile(self, profile_id: str) -> Dict[str, Any]:
         return self.profile_service.delete_profile(profile_id)
 
+    def clear_mods(self) -> Dict[str, Any]:
+        if self.patch_service.is_patching():
+            return {"status": "already_running", "removed": [], "skipped": [], "failed": []}
+        return {"status": "ok", **self.mod_service.clear_mods()}
+
     def apply_profile(self, profile_id: str) -> Dict[str, Any]:
         return self.profile_service.apply_profile(profile_id)
 

@@ -42,3 +42,11 @@ export interface ProfilesPayload {
   active: string | null;
   profiles: Profile[];
 }
+
+/** Result of `clear_mods`: which mods were deleted, kept (bundled with Minify) or could not be deleted. */
+export interface ClearModsPayload {
+  status: "ok" | "already_running";
+  removed: string[];
+  skipped: string[];
+  failed: string[];
+}

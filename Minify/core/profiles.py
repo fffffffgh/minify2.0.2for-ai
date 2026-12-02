@@ -151,14 +151,6 @@ def delete_profile(profile_id: str) -> bool:
     return True
 
 
-def clear() -> int:
-    """Removes every profile. Returns how many were deleted."""
-    store = read()
-    deleted = len(store["profiles"])
-    write({"active": None, "profiles": {}})
-    return deleted
-
-
 def read_current_selection(installed: List[str]) -> Dict[str, bool]:
     """Snapshot of ``config/mods.json`` limited to the currently installed mods."""
     states = config.read_json_file(base.mods_config_dir)

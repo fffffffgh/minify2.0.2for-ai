@@ -180,25 +180,3 @@ def test_profile_endpoints_are_exposed_by_the_ui_api(cfg_dir, monkeypatch):
 def test_profile_store_is_kept_inside_the_config_directory():
     assert base.profiles_file_dir == os.path.join(base.config_dir, "profiles.json")
     assert base.mod_categories_file_dir == os.path.join(base.config_dir, "mod_categories.json")
-
-
-def test_clear_removes_every_profile_and_the_active_id(cfg_dir, monkeypatch):
-    from ui import Api
-
-    _write_mods_file(cfg_dir, {"A": True})
-    service, fake = _service(monkeypatch, ["A"])
-    service.save_profile("First")
-    service.save_profile("Second")
-    assert len(profiles.list_profiles()) == 2
-
-    assert profiles.clear() == 2
-    assert profiles.read() == {"active": None, "profiles": {}}
-    assert service.get_profiles() == {"active": None, "profiles": []}
-    assert profiles.clear() == 0
-
-    api = Api()
-    api.profile_service = ProfileService(_FakeModService())
-    payload = api.save_profile("Again")
-    assert payload["active"] is not None
-    assert api.clear_profiles() == {"active": None, "profiles": []}
-    assert fake.calls == []

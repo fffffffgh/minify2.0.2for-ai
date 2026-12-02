@@ -1,4 +1,5 @@
 {
+  "builtin": true,
   "always": true,
   "visual": false,
   "skip_workshop_check": true

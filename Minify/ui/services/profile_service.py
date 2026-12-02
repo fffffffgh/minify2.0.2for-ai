@@ -58,10 +58,6 @@ class ProfileService:
             raise ValueError(f"Profile not found: {profile_id}")
         return self.get_profiles()
 
-    def clear_profiles(self) -> Dict[str, Any]:
-        profiles.clear()
-        return self.get_profiles()
-
     def apply_profile(self, profile_id: str) -> Dict[str, Any]:
         profile = profiles.get_profile(profile_id)
         if profile is None:

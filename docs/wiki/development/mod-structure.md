@@ -42,6 +42,7 @@ mods
   "skip_workshop_check": false, // false by default, if true the mod won't be disabled when workshop tools are missing (use it for mods that can still function without workshop capabilities)
   "version": ">=1.13,<=1.14", // optional, enforces a Minify version requirement (supports operators: >=, <=, >, <, ==)
   "categories": ["effects", "sounds"], // optional, UI categories ordered by relevance: the first one is the primary category used for filtering, the rest are tags. See "Categories" below
+  "builtin": false, // false by default. Only for mods bundled with Minify itself: the "Clear all" button (deletes the mods the user added) never removes them. Do not set it in mods you distribute
 
   // presets system for custom mod settings
   "presets": [

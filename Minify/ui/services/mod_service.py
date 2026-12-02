@@ -4,7 +4,7 @@ import os
 from typing import Any, Dict, List
 
 import vpk
-from core import base, categories, config, localization, mods_shared, utils
+from core import base, categories, config, fs, localization, mods_shared, utils
 
 
 class ModService:
@@ -77,6 +77,8 @@ class ModService:
                     "enabled": not untickable and (always or mods_shared.get_state(mod)),
                     "always": always,
                     "untickable": untickable,
+                    # Mods bundled with Minify itself; "Clear all" never deletes them.
+                    "builtin": bool(cfg.get("builtin", False)),
                     "preview": preview,
                     **categories.describe(resolved, source),
                 }
@@ -437,3 +439,39 @@ class ModService:
                     continue
             mods_shared.set_state(mod_name, bool(enabled))
         return True
+
+    @staticmethod
+    def clear_mods() -> Dict[str, Any]:
+        """
+        Deletes every mod the user added to the mods folder, i.e. everything visible in the UI whose
+        manifest.json has no ``"builtin": true`` marker (mods bundled with Minify). System (``#``)
+        and hidden folders are never touched. Checkbox states of the deleted mods are dropped too.
+        """
+        from patch import manifest_utils
+
+        mods_shared.scan_mods()
+        removed: List[str] = []
+        skipped: List[str] = []
+        failed: List[str] = []
+        states = config.read_json_file(base.mods_config_dir)
+
+        for mod in mods_shared.visually_available_mods:
+            mod_path = os.path.join(base.mods_dir, mod)
+            if mods_shared.is_system_mod(mod) or mods_shared.is_ignored_folder(mod):
+                continue
+            cfg = manifest_utils.get_mod(mod_path) if os.path.isdir(mod_path) else {}
+            if cfg.get("builtin", False):
+                skipped.append(mod)
+                continue
+
+            fs.remove_path(mod_path)
+            if os.path.exists(mod_path):
+                failed.append(mod)
+                continue
+            removed.append(mod)
+            states.pop(mod, None)
+
+        if removed:
+            config.write_json_file(base.mods_config_dir, dict(sorted(states.items())))
+        mods_shared.scan_mods()
+        return {"removed": removed, "skipped": skipped, "failed": failed}

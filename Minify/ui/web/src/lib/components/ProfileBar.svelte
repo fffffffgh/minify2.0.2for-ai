@@ -7,7 +7,7 @@
   import { profilesStore, profileDirty } from "../stores/profiles";
   import ProfilePromptModal from "./ProfilePromptModal.svelte";
 
-  type PromptAction = "save-as" | "rename" | "delete" | "clear-all" | "uncheck-all";
+  type PromptAction = "save-as" | "rename" | "delete" | "clear-mods" | "uncheck-all";
 
   interface Prompt {
     mode: "text" | "confirm";
@@ -21,6 +21,7 @@
   }
 
   export let onModsUpdated: (() => void) | undefined = undefined;
+  export let isPatching: boolean = false;
 
   let selected = "";
   let busy = false;
@@ -33,6 +34,8 @@
   $: dirty = isActive && $profileDirty;
   // Only mods the user can actually toggle count for "Uncheck the boxes".
   $: anyToggleableEnabled = $modsStore.some((mod) => mod.enabled && !mod.always && !mod.untickable);
+  // Mods the user added themselves; the ones bundled with Minify are never deleted.
+  $: deletableMods = $modsStore.filter((mod) => !mod.builtin);
   // Keep the dropdown in sync with the profile that was applied / saved last.
   $: selected = $profilesStore.active ?? "";
 
@@ -78,10 +81,18 @@
     });
   }
 
-  function clearAllProfiles() {
+  function clearMods() {
     run(async () => {
-      await window.pywebview?.api?.clear_profiles?.();
-      await refreshProfiles();
+      const result = await window.pywebview?.api?.clear_mods?.();
+      if (result?.status === "already_running") {
+        error = $t("mods_clear_all_busy");
+        return;
+      }
+      if (result && result.failed.length > 0) {
+        error = $t("mods_clear_all_failed", [result.failed.join(", ")]);
+      }
+      await Promise.all([refreshMods(), refreshProfiles()]);
+      onModsUpdated?.();
     });
   }
 
@@ -109,8 +120,8 @@
           await refreshProfiles();
         });
         return;
-      case "clear-all":
-        clearAllProfiles();
+      case "clear-mods":
+        clearMods();
         return;
       case "uncheck-all":
         uncheckAllMods();
@@ -153,15 +164,15 @@
   }
 
   function openClearAll() {
-    if (profiles.length === 0) return;
+    if (deletableMods.length === 0) return;
     prompt = {
       mode: "confirm",
-      title: $t("profile_clear_all_title"),
-      message: $t("profile_clear_all_confirm", [String(profiles.length)]),
+      title: $t("mods_clear_all_title"),
+      message: $t("mods_clear_all_confirm", [String(deletableMods.length)]),
       value: "",
       confirmLabel: $t("button_yes"),
       cancelLabel: $t("button_no"),
-      action: "clear-all",
+      action: "clear-mods",
     };
   }
 
@@ -264,13 +275,13 @@
     <button
       type="button"
       class="profile-btn profile-btn-text profile-btn-danger"
-      disabled={busy}
-      title={$t("profile_clear_all_title")}
-      aria-label={$t("profile_clear_all")}
+      disabled={isPatching || busy || deletableMods.length === 0}
+      title={$t("mods_clear_all_title")}
+      aria-label={$t("mods_clear_all")}
       on:click={openClearAll}
     >
       <Eraser size={13} />
-      <span>{$t("profile_clear_all")}</span>
+      <span>{$t("mods_clear_all")}</span>
     </button>
   {/if}
 

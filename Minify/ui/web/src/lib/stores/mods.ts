@@ -8,6 +8,8 @@ export interface ModItem {
   enabled: boolean;
   always?: boolean;
   untickable?: boolean;
+  /** Mod bundled with Minify itself (manifest.json `"builtin": true`); "Clear all" keeps it. */
+  builtin?: boolean;
   preview?: string | null;
   /** Ordered category ids; the first one is the primary category used for filtering. */
   categories?: string[];
