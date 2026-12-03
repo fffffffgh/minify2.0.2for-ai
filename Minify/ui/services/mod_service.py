@@ -702,6 +702,51 @@ class ModService:
         return result
 
     @staticmethod
+    def current_selection() -> Dict[str, bool]:
+        """``{mod folder name: enabled}`` of every installed mod — the ``config/mods.json`` format regular Minify reads."""
+        mods_shared.scan_mods()
+        states = config.read_json_file(base.mods_config_dir)
+        return {
+            name: bool(states.get(name, False))
+            for name in mods_shared.mods_alphabetical
+            if not mods_shared.is_system_mod(name)
+        }
+
+    @staticmethod
+    def export_target(folder: Optional[str]) -> Optional[str]:
+        """The file ``export_selection`` writes for a typed path: a ``.json`` file as is, anything else gets ``mods.json`` inside."""
+        if not folder:
+            return None
+        path = folder.strip().strip('"')
+        if path.lower().endswith(".json"):
+            return os.path.abspath(path)
+        return os.path.abspath(os.path.join(path, "mods.json"))
+
+    @staticmethod
+    def export_selection(folder: Optional[str] = None) -> Dict[str, Any]:
+        """
+        Saves the current checkboxes as ``mods.json`` — the file a regular Minify install reads its selection
+        from (``Dota2-Minify\\config\\mods.json``) — so that install can be given the same selection.
+        ``folder`` is the file to write or a folder to create it in; None means the user picked no location
+        (``Api.export_mod_selection`` asks when no path is typed). Nothing is read from the other install.
+        """
+        result: Dict[str, Any] = {"status": "ok", "target": None, "located": None, "exported": 0, "enabled": 0}
+        target = ModService.export_target(folder)
+        if target is None:
+            result["status"] = "cancelled"
+            return result
+        selection = ModService.current_selection()
+        try:
+            fs.create_dirs(os.path.dirname(target))
+            with open(target, "w", encoding="utf-8") as file:
+                json.dump(dict(sorted(selection.items())), file, indent=2, ensure_ascii=False)
+        except OSError as error:
+            result.update(status="failed", target=target, error=str(error))
+            return result
+        result.update(target=target, exported=len(selection), enabled=sum(selection.values()))
+        return result
+
+    @staticmethod
     def clear_mods() -> Dict[str, Any]:
         """
         Deletes every mod the user added to the mods folder, i.e. everything visible in the UI whose

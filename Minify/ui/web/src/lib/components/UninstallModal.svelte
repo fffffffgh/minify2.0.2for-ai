@@ -2,45 +2,38 @@
   import { t } from "../i18n";
 
   export let isOpen: boolean = false;
-  export let onConfirm: (removeEverything: boolean) => void;
+  /** «Yes»: Minify removes itself (game leftovers, data, program folder) and closes. */
+  export let onConfirm: () => void;
   export let onCancel: () => void;
 
-  let removeEverything: boolean = false;
-
-  function handleConfirm() {
-    onConfirm(removeEverything);
-  }
-
-  function handleCancel() {
-    removeEverything = false;
-    onCancel();
+  function handleKeyDown(e: KeyboardEvent) {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      onCancel();
+    }
   }
 </script>
+
+<svelte:window on:keydown={handleKeyDown} />
 
 {#if isOpen}
   <!-- svelte-ignore a11y-click-events-have-key-events -->
   <!-- svelte-ignore a11y-no-static-element-interactions -->
-  <div class="modal-backdrop" on:click|self={handleCancel}>
-    <div class="modal-card">
+  <div class="modal-backdrop" on:click|self={onCancel}>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="uninstall-app-title">
       <div class="modal-header">
-        <h3>{$t("title_uninstall_mods")}</h3>
-        <button class="close-btn" on:click={handleCancel}>✕</button>
+        <h3 id="uninstall-app-title">{$t("title_uninstall_app")}</h3>
+        <button class="close-btn" type="button" on:click={onCancel} aria-label={$t("button_cancel")}>✕</button>
       </div>
 
       <div class="modal-body">
-        <p class="modal-text">
-          {$t("modal_uninstall_message")}
-        </p>
-
-        <label class="checkbox-label">
-          <input type="checkbox" bind:checked={removeEverything} />
-          <span>{$t("label_remove_everything")}</span>
-        </label>
+        <p class="modal-text">{$t("modal_uninstall_app_message")}</p>
+        <p class="modal-hint">{$t("modal_uninstall_app_details")}</p>
       </div>
 
       <div class="modal-footer">
-        <button class="btn btn-cancel" on:click={handleCancel}>{$t("button_cancel")}</button>
-        <button class="btn btn-yes" on:click={handleConfirm}>{$t("button_yes")}</button>
+        <button class="btn btn-cancel" type="button" on:click={onCancel}>{$t("button_no")}</button>
+        <button class="btn btn-yes" type="button" on:click={onConfirm}>{$t("button_yes")}</button>
       </div>
     </div>
   </div>
@@ -99,28 +92,21 @@
     padding: 16px 12px;
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 10px;
   }
 
   .modal-text {
     font-size: 13px;
     color: var(--text-primary, #000);
     line-height: 1.4;
+    margin: 0;
   }
 
-  .checkbox-label {
-    display: flex;
-    align-items: flex-start;
-    gap: 8px;
+  .modal-hint {
     font-size: 12px;
-    color: var(--text-primary, #000);
-    cursor: pointer;
-    user-select: none;
-  }
-
-  .checkbox-label input[type="checkbox"] {
-    margin-top: 2px;
-    cursor: pointer;
+    color: var(--text-secondary, #666);
+    line-height: 1.4;
+    margin: 0;
   }
 
   .modal-footer {
@@ -138,6 +124,7 @@
     align-items: center;
     justify-content: center;
     height: 26px;
+    min-width: 72px;
     padding: 0 16px;
     border: 1px solid var(--btn-border, #000);
     background: var(--btn-bg, #fff);

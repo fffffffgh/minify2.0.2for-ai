@@ -34,4 +34,10 @@ You can find more mods, plugins and themes with the included browser plugins.
 
 Mods you installed for the regular Minify keep working: copy their folders into `Minify/mods`. To carry everything over, open **Settings → Import mods from regular Minify** and press the button: the old install is found by itself (registry entry of its installer, standard folders such as `%LOCALAPPDATA%\Dota2-Minify`, otherwise a search of the AppData/Desktop/Downloads/Documents folders; a folder or the `mods.json` file itself can also be typed into the field). Every mod that exists in both installs gets the state it had there — enabled or disabled — and mods that were enabled there but are missing here are copied over from its `mods` folder. Mods that cannot be resolved are listed in the result; nothing is deleted. Hero mods without a `categories` entry in their manifest are listed under **Heroes** automatically.
 
+The other way round, **Settings → Save config for regular Minify → Save config** writes your current checkboxes as `mods.json` — the file regular Minify reads its selection from (`Dota2-Minify\config\mods.json`). Without a typed path a save dialog opens, in the `config` folder of the regular Minify found through the same search (registry, standard folders, search); pick that folder and regular Minify starts with the same selection.
+
+## Uninstalling Minify
+
+The **UNINSTALL** button in the header removes Minify itself after a confirmation: first what it left in Dota 2 and Steam (its `pak66_*.vpk` files in the language folders, the `prelaunch` entry in the Dota 2 launch options, the language switch and the patching leftovers in `dota_addons\minify`), then the configs, logs, cache and mods, and finally — once the window has closed — the program folder along with the Start menu shortcut and the registry entry of the setup. Nothing of that is touched when it is already gone. The CLI keeps the mods-only removal: `Minify uninstall` (`--force` also empties the language folders).
+
 <!-- TODO: settings, pictures.. -->

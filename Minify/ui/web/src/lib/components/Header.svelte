@@ -157,7 +157,13 @@
       </button>
     </div>
 
-    <button class="uninstall-btn" on:click={onUninstallClick} disabled={isPatching}>
+    <button
+      class="uninstall-btn"
+      on:click={onUninstallClick}
+      disabled={isPatching}
+      title={$t("button_uninstall_app_title")}
+      aria-label={$t("button_uninstall_app_title")}
+    >
       {$t("button_uninstall")}
     </button>
     <button class="patch-btn" on:click={onPatch} disabled={isPatching}>

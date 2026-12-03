@@ -394,19 +394,22 @@
     showWorkshopModal = false;
   }
 
-  async function handleUninstallConfirm(removeEverything: boolean) {
+  // the header button removes Minify itself (game leftovers, data, program folder); the window closes on its own
+  async function handleUninstallConfirm() {
     showUninstallModal = false;
     if (isPatching) return;
 
     isPatching = true;
     activeTab = "terminal";
     try {
-      await window.pywebview?.api?.start_uninstall(removeEverything);
+      const res = await window.pywebview?.api?.uninstall_app?.();
+      if (!res || res.status !== "ok") isPatching = false;
     } catch (err) {
+      isPatching = false;
       logs = [
         ...logs,
         {
-          text: `Error triggering uninstall: ${err}`,
+          text: `Error uninstalling Minify: ${err}`,
           type: "error",
           timestamp: getCurrentTime(),
         },

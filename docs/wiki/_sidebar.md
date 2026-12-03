@@ -24,6 +24,7 @@
   * [core.profiles](/development/symbols/core.profiles)
   * [core.registry](/development/symbols/core.registry)
   * [core.steam](/development/symbols/core.steam)
+  * [core.uninstall](/development/symbols/core.uninstall)
   * [core.utils](/development/symbols/core.utils)
   * [helper](/development/symbols/helper)
   * [ui.alerts](/development/symbols/ui.alerts)

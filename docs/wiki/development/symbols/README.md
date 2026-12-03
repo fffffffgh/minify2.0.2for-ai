@@ -19,6 +19,7 @@
 - [core.profiles](/development/symbols/core.profiles) - Named mod selection profiles.
 - [core.registry](/development/symbols/core.registry) - Central registry for plugins.
 - [core.steam](/development/symbols/core.steam) - Module to find steam root and library that Dota2 is in (always accounts the Windows' executable path to find if used through an emulation layer).
+- [core.uninstall](/development/symbols/core.uninstall) - Removing Minify itself: what it left in Dota 2 and Steam, its data folders and the program folder.
 - [core.utils](/development/symbols/core.utils)
 - [ui.alerts](/development/symbols/ui.alerts)
 - [ui.app](/development/symbols/ui.app)

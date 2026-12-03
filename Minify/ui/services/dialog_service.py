@@ -18,8 +18,13 @@ class DialogService:
         return pick_folder(title)
 
     @staticmethod
-    def pick_save_file(title: str = "Save File", default_filename: str = "") -> str | None:
-        return pick_save_file(title, default_filename)
+    def pick_save_file(
+        title: str = "Save File",
+        default_filename: str = "",
+        initial_dir: str | None = None,
+        file_types: Sequence[str] = (),
+    ) -> str | None:
+        return pick_save_file(title, default_filename, file_types, initial_dir)
 
     @staticmethod
     def alert(msg: str, *args, msg_type: str = "info") -> None:

@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
   import { t } from "../i18n";
   import { refreshMods } from "../api";
-  import type { ImportSelectionPayload } from "../types";
+  import type { ExportSelectionPayload, ImportSelectionPayload } from "../types";
 
   export let active: boolean = false;
   export let onSettingChange: ((key: string, value: any) => void) | undefined = undefined;
@@ -35,6 +35,33 @@
   let importPath = "";
   let importing = false;
   let importResult: { ok: boolean; text: string } | null = null;
+  let exporting = false;
+  let exportResult: { ok: boolean; text: string } | null = null;
+
+  function describeExport(res: ExportSelectionPayload | undefined): { ok: boolean; text: string } | null {
+    if (!res) return null;
+    if (res.status === "cancelled") return { ok: true, text: $t("mods_export_cancelled") };
+    if (res.status === "failed") return { ok: false, text: $t("mods_export_failed", [res.error ?? ""]) };
+    return {
+      ok: true,
+      text: $t("mods_export_result", [res.target ?? "", String(res.exported), String(res.enabled)]),
+    };
+  }
+
+  async function runExport() {
+    if (exporting) return;
+    exporting = true;
+    exportResult = null;
+    try {
+      const res = await window.pywebview?.api?.export_mod_selection?.();
+      exportResult = describeExport(res);
+    } catch (err) {
+      console.error("Failed to save the mod selection:", err);
+      exportResult = { ok: false, text: err instanceof Error ? err.message : String(err) };
+    } finally {
+      exporting = false;
+    }
+  }
 
   function describeImport(res: ImportSelectionPayload | undefined): { ok: boolean; text: string } | null {
     if (!res) return null;
@@ -411,6 +438,25 @@
               </div>
               {#if importResult}
                 <div class="import-result" class:error={!importResult.ok}>{importResult.text}</div>
+              {/if}
+            </div>
+            <div class="setting-item-col import-block">
+              <div class="setting-item-row">
+                <span class="setting-label" title={$t("mods_export_hint")}>{$t("mods_export_label")}</span>
+                <div class="import-controls">
+                  <button
+                    class="btn-action"
+                    type="button"
+                    disabled={exporting}
+                    title={$t("mods_export_hint")}
+                    on:click={runExport}
+                  >
+                    {$t("mods_export_button")}
+                  </button>
+                </div>
+              </div>
+              {#if exportResult}
+                <div class="import-result" class:error={!exportResult.ok}>{exportResult.text}</div>
               {/if}
             </div>
             <details class="advanced-settings">

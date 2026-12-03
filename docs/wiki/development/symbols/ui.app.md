@@ -112,6 +112,71 @@ class Api:
             folder = self.dialog_service.pick_folder(title)
         return self.mod_service.import_selection(folder)
 
+    def export_mod_selection(self, folder: Optional[str] = None) -> Dict[str, Any]:
+        """
+        Saves our checkboxes as ``mods.json`` for a regular Minify install (see ModService.export_selection).
+        Without a path the user chooses where; the dialog opens in the ``config`` folder of the regular
+        Minify install found through the usual search, when there is one.
+        """
+        from core import localization
+
+        target = folder
+        located = None
+        if not target:
+            located = self.mod_service.find_selection_file(None)
+            desktop = os.path.join(os.path.expanduser("~"), "Desktop")
+            initial_dir = (
+                os.path.dirname(located)
+                if located
+                else (desktop if os.path.isdir(desktop) else os.path.expanduser("~"))
+            )
+            title = localization.get_for_locale(config.get("locale", "en")).get(
+                "mods_export_dialog_title", "Where should mods.json be saved?"
+            )
+            target = self.dialog_service.pick_save_file(
+                title, default_filename="mods.json", initial_dir=initial_dir, file_types=("JSON (*.json)",)
+            )
+            if target and not target.lower().endswith(".json"):
+                target += ".json"
+        result = self.mod_service.export_selection(target)
+        result["located"] = located
+        return result
+
+    def uninstall_app(self) -> Dict[str, Any]:
+        """
+        Removes Minify from the computer (see core.uninstall.run): its leftovers in Dota 2 and Steam, the
+        configs, logs, mods and — once this process has exited — the program folder itself. The window
+        closes on its own when the removal is under way.
+        """
+        if self.patch_service.is_patching():
+            return {
+                "status": "already_running",
+                "root": uninstall.install_root(),
+                "safe_root": False,
+                "game": {"removed": [], "errors": []},
+                "data": {"removed": [], "failed": []},
+                "registry_key": None,
+            }
+        result = uninstall.run()
+        if result["status"] == "ok":
+            self._exit_later()
+        return result
+
+    def _exit_later(self, delay: float = 1.5) -> None:
+        """Closes the program shortly after the answer reached the window (a running program cannot delete itself)."""
+
+        def _quit() -> None:
+            time.sleep(delay)
+            try:
+                self.close()
+                if self._host_shutdown:
+                    self._host_shutdown()
+            except Exception:
+                pass
+            os._exit(0)
+
+        threading.Thread(target=_quit, daemon=True).start()
+
     def get_profiles(self) -> Dict[str, Any]:
         return self.profile_service.get_profiles()
 

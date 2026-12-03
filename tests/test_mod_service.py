@@ -255,3 +255,48 @@ def test_api_import_selection_searches_first_and_asks_only_when_needed(tmp_path,
     (root / "config" / "mods.json").write_text(json.dumps({"Alpha": False}), encoding="utf-8")
     assert api.import_mod_selection()["disabled"] == ["Alpha"]
     assert api.import_mod_selection(str(root))["matched"] == 1  # an explicit path skips the search
+
+
+def test_export_selection_writes_the_regular_minify_mods_json(tmp_path, monkeypatch):
+    mods, cfg_dir = _mods_dir(tmp_path, monkeypatch)
+    _mod(mods, "Alpha")
+    _mod(mods, "Beta")
+    _mod(mods, "#base", {"builtin": True})
+    (cfg_dir / "mods.json").write_text(
+        json.dumps({"Alpha": True, "Beta": False, "#base": True, "Gone": True}), encoding="utf-8"
+    )
+
+    result = ModService.export_selection(str(tmp_path / "out" / "backup.json"))
+
+    assert result == {
+        "status": "ok",
+        "target": str(tmp_path / "out" / "backup.json"),
+        "located": None,
+        "exported": 2,
+        "enabled": 1,
+    }
+    # installed mods only (no system mods, nothing stale), in the regular Minify format
+    saved = json.loads((tmp_path / "out" / "backup.json").read_text(encoding="utf-8"))
+    assert saved == {"Alpha": True, "Beta": False}
+    assert list(saved) == ["Alpha", "Beta"]
+
+    # a folder (also in quotes) gets mods.json inside it
+    result = ModService.export_selection(f'"{tmp_path / "out"}"')
+    assert result["target"] == str(tmp_path / "out" / "mods.json")
+    assert json.loads((tmp_path / "out" / "mods.json").read_text(encoding="utf-8")) == saved
+
+    # no location chosen: nothing is written
+    assert ModService.export_selection(None)["status"] == "cancelled"
+
+
+def test_export_selection_reports_an_unwritable_target(tmp_path, monkeypatch):
+    mods, _ = _mods_dir(tmp_path, monkeypatch)
+    _mod(mods, "Alpha")
+    blocker = tmp_path / "blocked.json"
+    blocker.mkdir()  # a folder where the file should go
+
+    result = ModService.export_selection(str(blocker))
+
+    assert result["status"] == "failed"
+    assert result["target"] == str(blocker)
+    assert result["error"]
