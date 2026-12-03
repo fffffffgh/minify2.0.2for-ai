@@ -104,7 +104,7 @@
   "mods_import_button": "Import mods",
   "mods_import_dialog_title": "Select the regular Minify folder",
   "mods_import_failed": "Could not copy: {0}",
-  "mods_import_hint": "Without a path the button finds regular Minify in its standard location (Dota2-Minify under %LOCALAPPDATA%), carries over the checkboxes and copies the mods it has enabled that are missing here. Or type it manually: the install folder, its config folder or the mods.json file.",
+  "mods_import_hint": "Without a path the button finds regular Minify by itself: through the Windows registry entry of its installer, in the standard folders (AppData, Program Files, Desktop, Downloads, Documents) or by searching those folders. It then carries over the checkboxes and copies the mods enabled there that are missing here. Or type it manually: the install folder (or any folder above it), its config folder or the mods.json file.",
   "mods_import_invalid": "The mods.json of that Minify install is damaged or unreadable.",
   "mods_import_label": "Import mods from regular Minify",
   "mods_import_looked_in": "looked in: {0}",

@@ -191,14 +191,34 @@ def test_import_selection_finds_a_standard_install_and_reports_where_it_looked(t
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "regular"))
     root = _regular_minify(tmp_path, json.dumps({"Alpha": True}))
 
-    assert ModService.regular_install_dirs() == [str(tmp_path / "regular" / "Dota2-Minify")]
+    dirs = ModService.regular_install_dirs()
+    assert dirs[0] == str(tmp_path / "regular" / "Dota2-Minify")
+    assert str(tmp_path / "regular" / "Programs" / "Dota2-Minify") in dirs
     assert ModService.find_selection_file(None) == str(root / "config" / "mods.json")
     assert ModService.import_selection(None)["enabled"] == ["Alpha"]
 
+    # an install in a non-standard place (portable zip in Downloads) is found by the recursive search
     (root / "config" / "mods.json").unlink()
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "profile"))
+    downloads = tmp_path / "profile" / "Downloads"
+    portable = downloads / "Dota2-Minify-Portable-2.0.3"
+    (portable / "Minify" / "config").mkdir(parents=True)
+    (portable / "Minify" / "config" / "mods.json").write_text(json.dumps({"Alpha": True}), encoding="utf-8")
+    (downloads / "node_modules" / "Dota2-Minify" / "config").mkdir(parents=True)  # never descended into
+    (downloads / "node_modules" / "Dota2-Minify" / "config" / "mods.json").write_text("{}", encoding="utf-8")
+    (downloads / "minify_notes").mkdir()  # name matches but no config/mods.json inside
+    assert ModService.find_selection_file(None) == str(portable / "Minify" / "config" / "mods.json")
+    # a typed folder above the install works as well
+    assert ModService.find_selection_file(str(downloads)) == str(portable / "Minify" / "config" / "mods.json")
+    assert ModService.find_selection_file(str(tmp_path / "profile")) == str(
+        portable / "Minify" / "config" / "mods.json"
+    )
+
+    (portable / "Minify" / "config" / "mods.json").unlink()
     missing = ModService.import_selection(None)
     assert missing["status"] == "not_found"
-    assert missing["searched"] == [str(tmp_path / "regular" / "Dota2-Minify")]
+    assert missing["searched"][0] == str(tmp_path / "regular" / "Dota2-Minify")
+    assert str(downloads) in missing["searched"]
     typed = ModService.import_selection(str(tmp_path / "nowhere"))
     assert typed["status"] == "not_found" and typed["searched"] == [str(tmp_path / "nowhere")]
 

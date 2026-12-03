@@ -9,6 +9,14 @@ from core import base, categories, config, fs, localization, mods_shared, utils
 
 # Folder name of a regular Minify install (scripts/installer.iss: {localappdata}\{#AppName}).
 REGULAR_MINIFY_DIR_NAME = "Dota2-Minify"
+# Environment variables / user folders that may hold a regular Minify install.
+_INSTALL_ENV_DIRS = ("LOCALAPPDATA", "APPDATA", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432")
+_SCAN_ENV_DIRS = ("LOCALAPPDATA", "APPDATA")
+_SCAN_USER_SUBDIRS = ("Desktop", "Downloads", "Documents")
+_SCAN_MAX_DEPTH = 3
+_SCAN_MAX_DIRS = 4000
+# Folder names never descended into while scanning.
+_SCAN_SKIP = {"node_modules", "__pycache__", "windows", "temp", "tmp", "package cache", "microsoft", "packages"}
 
 
 class ModService:
@@ -445,37 +453,140 @@ class ModService:
         return True
 
     @staticmethod
+    def _registry_install_locations() -> List[str]:
+        """Install folders the regular Minify installer (Inno Setup) registered for uninstalling."""
+        locations: List[str] = []
+        if os.name != "nt":
+            return locations
+        try:
+            import winreg
+        except ImportError:
+            return locations
+        for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+            try:
+                with winreg.OpenKey(hive, r"Software\Microsoft\Windows\CurrentVersion\Uninstall") as key:
+                    index = 0
+                    while True:
+                        try:
+                            sub_name = winreg.EnumKey(key, index)
+                        except OSError:
+                            break
+                        index += 1
+                        if "minify" not in sub_name.lower():
+                            continue
+                        try:
+                            with winreg.OpenKey(key, sub_name) as sub:
+                                for value_name in ("InstallLocation", "Inno Setup: App Path"):
+                                    try:
+                                        value, _ = winreg.QueryValueEx(sub, value_name)
+                                    except OSError:
+                                        continue
+                                    if value:
+                                        locations.append(str(value))
+                        except OSError:
+                            continue
+            except OSError:
+                continue
+        return locations
+
+    @staticmethod
     def regular_install_dirs() -> List[str]:
-        """Standard install locations of a regular Minify (per-user installer)."""
-        dirs = []
-        for env in ("LOCALAPPDATA", "APPDATA"):
+        """Known and likely folders of a regular Minify install, most likely first."""
+        dirs: List[str] = []
+
+        def add(path: Optional[str]) -> None:
+            if path and path not in dirs:
+                dirs.append(path)
+
+        for location in ModService._registry_install_locations():
+            add(location)
+        for env in _INSTALL_ENV_DIRS:
             value = os.environ.get(env)
             if value:
-                dirs.append(os.path.join(value, REGULAR_MINIFY_DIR_NAME))
+                add(os.path.join(value, REGULAR_MINIFY_DIR_NAME))
+                add(os.path.join(value, "Programs", REGULAR_MINIFY_DIR_NAME))
+        profile = os.environ.get("USERPROFILE")
+        if profile:
+            for sub in _SCAN_USER_SUBDIRS:
+                add(os.path.join(profile, sub, REGULAR_MINIFY_DIR_NAME))
         return dirs
+
+    @staticmethod
+    def scan_roots() -> List[str]:
+        """Folders searched recursively for an install in a non-standard place (portable zip etc.)."""
+        roots: List[str] = []
+        for env in _SCAN_ENV_DIRS:
+            value = os.environ.get(env)
+            if value and os.path.isdir(value):
+                roots.append(value)
+        profile = os.environ.get("USERPROFILE")
+        if profile:
+            for sub in _SCAN_USER_SUBDIRS:
+                path = os.path.join(profile, sub)
+                if os.path.isdir(path):
+                    roots.append(path)
+        return roots
+
+    @staticmethod
+    def _install_candidates(folder: str) -> List[str]:
+        return [os.path.join(folder, "config", "mods.json"), os.path.join(folder, "Minify", "config", "mods.json")]
+
+    @staticmethod
+    def _find_install_below(root: str, max_depth: int = _SCAN_MAX_DEPTH) -> Optional[str]:
+        """
+        Depth-first search for a folder whose name contains 'minify' and that holds
+        ``config/mods.json``. Only directories are listed, so the walk stays cheap.
+        """
+        visited = 0
+        stack = [(root, 0)]
+        while stack:
+            path, depth = stack.pop()
+            visited += 1
+            if visited > _SCAN_MAX_DIRS:
+                return None
+            try:
+                with os.scandir(path) as entries:
+                    children = [entry for entry in entries if entry.is_dir(follow_symlinks=False)]
+            except OSError:
+                continue
+            for entry in children:
+                name = entry.name
+                if name.startswith((".", "$")) or name.lower() in _SCAN_SKIP:
+                    continue
+                if "minify" in name.lower():
+                    for candidate in ModService._install_candidates(entry.path):
+                        if os.path.isfile(candidate):
+                            return candidate
+                if depth + 1 < max_depth:
+                    stack.append((entry.path, depth + 1))
+        return None
 
     @staticmethod
     def find_selection_file(folder: Optional[str]) -> Optional[str]:
         """
         ``config/mods.json`` of a regular Minify install. With a folder: the install folder (with
-        or without a ``Minify`` sub folder), its ``config`` folder or the ``mods.json`` file itself
-        (surrounding quotes are tolerated). Without: the standard install locations.
+        or without a ``Minify`` sub folder), its ``config`` folder, the ``mods.json`` file itself
+        (surrounding quotes are tolerated) or any folder above such an install. Without: the
+        registry entry and standard folders first, then a recursive search of the user folders.
         """
         if not folder:
             for root in ModService.regular_install_dirs():
-                candidate = os.path.join(root, "config", "mods.json")
-                if os.path.isfile(candidate):
-                    return candidate
+                for candidate in ModService._install_candidates(root):
+                    if os.path.isfile(candidate):
+                        return candidate
+            for root in ModService.scan_roots():
+                found = ModService._find_install_below(root)
+                if found:
+                    return found
             return None
 
         folder = folder.strip().strip('"').strip()
         if os.path.isfile(folder):
             return folder if os.path.basename(folder).lower() == "mods.json" else None
-        for root in (folder, os.path.join(folder, "Minify")):
-            for candidate in (os.path.join(root, "config", "mods.json"), os.path.join(root, "mods.json")):
-                if os.path.isfile(candidate):
-                    return candidate
-        return None
+        for candidate in [*ModService._install_candidates(folder), os.path.join(folder, "mods.json")]:
+            if os.path.isfile(candidate):
+                return candidate
+        return ModService._find_install_below(folder, max_depth=_SCAN_MAX_DEPTH + 1)
 
     @staticmethod
     def _read_selection(path: str) -> Optional[Dict[str, bool]]:
@@ -540,7 +651,13 @@ class ModService:
         source = ModService.find_selection_file(folder)
         if source is None:
             result["status"] = "not_found"
-            result["searched"] = ModService.regular_install_dirs() if not folder else [folder.strip().strip('"')]
+            result["searched"] = (
+                [folder.strip().strip('"')]
+                if folder
+                else [
+                    path for path in ModService.regular_install_dirs() + ModService.scan_roots() if os.path.isdir(path)
+                ]
+            )
             return result
         selection = ModService._read_selection(source)
         if selection is None:
