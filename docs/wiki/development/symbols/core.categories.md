@@ -171,30 +171,39 @@ def set_override(mod_name: str, categories: Optional[List[str]]) -> List[str]:
 
 </details>
 
-## `detect(mod_path)`
+## `detect(mod_path, cfg)`
 
 Category ids guessed from the game resource paths a mod changes.
 
 Used only when neither a user override nor ``categories`` in manifest.json exists.
 A ``heroes`` path segment anywhere in ``files/``, ``files_uncompiled/``,
-``blacklist.txt``, ``replacer.json`` or ``remap.json`` makes the mod a hero mod.
-Returns an empty list when nothing is recognised; never raises for a missing folder.
+``blacklist.txt``, ``replacer.json`` or ``remap.json``, in the file index of a
+``.vpk`` mod or of a ``.vpk`` archive inside the mod folder (D2PFX browser installs)
+makes the mod a hero mod. Mods installed by the D2PFX browser also count as hero mods
+when their manifest declares its ``heroes`` category. Returns an empty list when
+nothing is recognised; never raises for a missing or unreadable mod.
 
 <details open><summary>Source</summary>
 
 ```python
-def detect(mod_path: Optional[str]) -> List[str]:
+def detect(mod_path: Optional[str], cfg: Optional[Dict[str, Any]] = None) -> List[str]:
     """Category ids guessed from the game resource paths a mod changes.
 
     Used only when neither a user override nor ``categories`` in manifest.json exists.
     A ``heroes`` path segment anywhere in ``files/``, ``files_uncompiled/``,
-    ``blacklist.txt``, ``replacer.json`` or ``remap.json`` makes the mod a hero mod.
-    Returns an empty list when nothing is recognised; never raises for a missing folder.
+    ``blacklist.txt``, ``replacer.json`` or ``remap.json``, in the file index of a
+    ``.vpk`` mod or of a ``.vpk`` archive inside the mod folder (D2PFX browser installs)
+    makes the mod a hero mod. Mods installed by the D2PFX browser also count as hero mods
+    when their manifest declares its ``heroes`` category. Returns an empty list when
+    nothing is recognised; never raises for a missing or unreadable mod.
     """
-    if not mod_path or not os.path.isdir(mod_path):
+    if not mod_path or not os.path.exists(mod_path):
         return []
     for candidate in _resource_paths(mod_path):
         if _HERO_SEGMENT.search(candidate.replace("\\", "/").lower()):
+            return ["heroes"]
+    if isinstance(cfg, dict) and cfg.get("browser") == "d2pfx":
+        if str(cfg.get("category", "")).strip().lower() == "heroes":
             return ["heroes"]
     return []
 ```
@@ -235,7 +244,7 @@ def resolve(
     if declared:
         return declared, SOURCE_MANIFEST
 
-    detected = detect(mod_path)
+    detected = detect(mod_path, cfg)
     if detected:
         return detected, SOURCE_AUTO
 

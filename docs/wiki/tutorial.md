@@ -32,6 +32,6 @@ You can find more mods, plugins and themes with the included browser plugins.
 
 ### Switching from regular Minify
 
-Mods you installed for the regular Minify keep working: copy their folders into `Minify/mods`. To carry over the checkbox selection as well, open **Settings → Import mods from regular Minify** and pick the folder of the old install (the one that contains `Minify/config/mods.json`). Every mod that exists in both installs gets the state it had there — enabled or disabled; mods missing here are listed in the result and nothing is copied or deleted. Hero mods without a `categories` entry in their manifest are listed under **Heroes** automatically.
+Mods you installed for the regular Minify keep working: copy their folders into `Minify/mods`. To carry everything over, open **Settings → Import mods from regular Minify** and press the button: the old install is found in its standard location (`Dota2-Minify` under `%LOCALAPPDATA%`; a different folder or the `mods.json` file itself can be typed into the field). Every mod that exists in both installs gets the state it had there — enabled or disabled — and mods that were enabled there but are missing here are copied over from its `mods` folder. Mods that cannot be resolved are listed in the result; nothing is deleted. Hero mods without a `categories` entry in their manifest are listed under **Heroes** automatically.
 
 <!-- TODO: settings, pictures.. -->

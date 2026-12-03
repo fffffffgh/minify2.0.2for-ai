@@ -135,7 +135,7 @@ Available ids, in UI order: `heroes`, `creeps_radiant`, `creeps_dire`, `wards`, 
 
 - Pick the category by the game resources the mod actually changes (models, materials, particles, sounds, panorama...), not by its name or folder.
 - The first entry is the primary category the mod is listed under; any further entries are shown as tags. A mod without `categories` is treated as `other` ("Other") and marked as "category not set" in the UI.
-- Before falling back to `other`, the UI checks which game paths a mod without `categories` changes: a `heroes` path segment anywhere in `files/`, `files_uncompiled/`, `blacklist.txt`, `replacer.json` or `remap.json` (e.g. `materials/models/heroes/axe/axe.vmat`) lists it under `heroes`, shown as "detected automatically". Declare `categories` to override the guess.
+- Before falling back to `other`, the UI checks which game paths a mod without `categories` changes: a `heroes` path segment anywhere in `files/`, `files_uncompiled/`, `blacklist.txt`, `replacer.json`, `remap.json` or the file index of a `.vpk` mod (e.g. `materials/models/heroes/axe/axe.vmat`) lists it under `heroes`, shown as "detected automatically". Declare `categories` to override the guess.
 - Users can reassign a mod from its details window. Such overrides are stored in `config/mod_categories.json` (keyed by mod folder name), take precedence over the manifest and survive mod updates that rewrite `manifest.json`.
 
 ### `files`|`files_uncompiled` directory

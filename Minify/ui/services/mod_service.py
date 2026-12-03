@@ -1,10 +1,14 @@
 import base64
 import json
 import os
+import shutil
 from typing import Any, Dict, List, Optional
 
 import vpk
 from core import base, categories, config, fs, localization, mods_shared, utils
+
+# Folder name of a regular Minify install (scripts/installer.iss: {localappdata}\{#AppName}).
+REGULAR_MINIFY_DIR_NAME = "Dota2-Minify"
 
 
 class ModService:
@@ -441,12 +445,36 @@ class ModService:
         return True
 
     @staticmethod
-    def find_selection_file(folder: str) -> Optional[str]:
-        """``config/mods.json`` of a regular Minify install; accepts its root or its ``Minify`` folder."""
+    def regular_install_dirs() -> List[str]:
+        """Standard install locations of a regular Minify (per-user installer)."""
+        dirs = []
+        for env in ("LOCALAPPDATA", "APPDATA"):
+            value = os.environ.get(env)
+            if value:
+                dirs.append(os.path.join(value, REGULAR_MINIFY_DIR_NAME))
+        return dirs
+
+    @staticmethod
+    def find_selection_file(folder: Optional[str]) -> Optional[str]:
+        """
+        ``config/mods.json`` of a regular Minify install. With a folder: the install folder (with
+        or without a ``Minify`` sub folder), its ``config`` folder or the ``mods.json`` file itself
+        (surrounding quotes are tolerated). Without: the standard install locations.
+        """
+        if not folder:
+            for root in ModService.regular_install_dirs():
+                candidate = os.path.join(root, "config", "mods.json")
+                if os.path.isfile(candidate):
+                    return candidate
+            return None
+
+        folder = folder.strip().strip('"').strip()
+        if os.path.isfile(folder):
+            return folder if os.path.basename(folder).lower() == "mods.json" else None
         for root in (folder, os.path.join(folder, "Minify")):
-            candidate = os.path.join(root, "config", "mods.json")
-            if os.path.isfile(candidate):
-                return candidate
+            for candidate in (os.path.join(root, "config", "mods.json"), os.path.join(root, "mods.json")):
+                if os.path.isfile(candidate):
+                    return candidate
         return None
 
     @staticmethod
@@ -471,42 +499,89 @@ class ModService:
         }
 
     @staticmethod
-    def import_selection(folder: str) -> Dict[str, Any]:
+    def _copy_mod(source_mods_dir: str, name: str) -> bool:
+        """Copies one mod (folder or ``.vpk`` file) from the regular Minify mods folder into ours."""
+        source = os.path.join(source_mods_dir, name)
+        destination = os.path.join(base.mods_dir, name)
+        if not os.path.exists(source) or os.path.exists(destination):
+            return False
+        try:
+            fs.create_dirs(base.mods_dir)
+            if os.path.isdir(source):
+                shutil.copytree(source, destination)
+            else:
+                shutil.copy2(source, destination)
+        except (OSError, shutil.Error):
+            fs.remove_path(destination)
+            return False
+        return True
+
+    @staticmethod
+    def import_selection(folder: Optional[str] = None) -> Dict[str, Any]:
         """
-        Copies the checkbox selection of a regular Minify install (``config/mods.json``) onto the
-        mods installed here: enabled there -> enabled here, disabled there -> disabled here, for
-        every mod that exists in both. Mods unknown here are only reported; nothing is installed
-        or deleted. System (``#``) mods are ignored.
+        Carries a regular Minify install over to this one. ``config/mods.json`` of that install
+        (``{mod folder name: enabled}``) is mirrored onto the mods installed here: enabled there ->
+        enabled here, disabled there -> disabled here. Every mod that is enabled there but missing
+        here is copied over from that install's ``mods`` folder. Mods that stay missing are only
+        reported, nothing is deleted. System (``#``) mods are ignored. ``folder`` may be None to
+        use the standard install locations.
         """
         result: Dict[str, Any] = {
             "status": "ok",
             "source": None,
+            "searched": [],
             "matched": 0,
             "enabled": [],
             "disabled": [],
+            "copied": [],
             "unmatched": [],
+            "failed": [],
         }
         source = ModService.find_selection_file(folder)
         if source is None:
             result["status"] = "not_found"
+            result["searched"] = ModService.regular_install_dirs() if not folder else [folder.strip().strip('"')]
             return result
         selection = ModService._read_selection(source)
         if selection is None:
-            result["status"] = "invalid"
-            result["source"] = source
+            result.update(status="invalid", source=source)
             return result
 
         mods_shared.scan_mods()
         installed = {mod for mod in mods_shared.mods_alphabetical if not mods_shared.is_system_mod(mod)}
         matched = {name: enabled for name, enabled in selection.items() if name in installed}
-        if matched:
-            ModService().set_mods(matched)
+        source_mods_dir = os.path.join(os.path.dirname(os.path.dirname(source)), "mods")
 
-        result["source"] = source
-        result["matched"] = len(matched)
-        result["enabled"] = sorted(name for name, enabled in matched.items() if enabled)
-        result["disabled"] = sorted(name for name, enabled in matched.items() if not enabled)
-        result["unmatched"] = sorted(name for name in selection if name not in installed)
+        copied: List[str] = []
+        failed: List[str] = []
+        unmatched: List[str] = []
+        for name, enabled in selection.items():
+            if name in installed:
+                continue
+            if not enabled:
+                unmatched.append(name)
+            elif ModService._copy_mod(source_mods_dir, name):
+                copied.append(name)
+            elif os.path.exists(os.path.join(source_mods_dir, name)):
+                failed.append(name)
+            else:
+                unmatched.append(name)
+
+        states = dict(matched)
+        states.update({name: True for name in copied})
+        if states:
+            mods_shared.scan_mods()
+            ModService().set_mods(states)
+
+        result.update(
+            source=source,
+            matched=len(matched),
+            enabled=sorted(name for name, enabled in matched.items() if enabled),
+            disabled=sorted(name for name, enabled in matched.items() if not enabled),
+            copied=sorted(copied),
+            unmatched=sorted(unmatched),
+            failed=sorted(failed),
+        )
         return result
 
     @staticmethod

@@ -93,12 +93,19 @@ def test_api_clear_mods_refuses_while_patching(tmp_path, monkeypatch):
     assert not user_mod.exists()
 
 
-def _regular_minify(tmp_path, mods_json):
-    """A fake regular Minify install: <root>/Minify/config/mods.json."""
-    config_dir = tmp_path / "regular" / "Minify" / "config"
-    config_dir.mkdir(parents=True, exist_ok=True)
-    (config_dir / "mods.json").write_text(mods_json, encoding="utf-8")
-    return tmp_path / "regular"
+def _regular_minify(tmp_path, mods_json, mods=()):
+    """A fake regular Minify install (installer layout): <root>/config/mods.json and <root>/mods/."""
+    root = tmp_path / "regular" / "Dota2-Minify"
+    (root / "config").mkdir(parents=True, exist_ok=True)
+    (root / "mods").mkdir(exist_ok=True)
+    (root / "config" / "mods.json").write_text(mods_json, encoding="utf-8")
+    for name in mods:
+        if name.endswith(".vpk"):
+            (root / "mods" / name).write_bytes(b"vpk")
+        else:
+            (root / "mods" / name / "files").mkdir(parents=True)
+            (root / "mods" / name / "files" / "hero.vmat").write_text("x", encoding="utf-8")
+    return root
 
 
 def test_import_selection_mirrors_regular_minify_selection(tmp_path, monkeypatch):
@@ -107,52 +114,124 @@ def test_import_selection_mirrors_regular_minify_selection(tmp_path, monkeypatch
     _mod(mods, "Beta", {"always": True})
     _mod(mods, "#base")
     (cfg_dir / "mods.json").write_text(json.dumps({"Alpha": False, "Beta": True, "#base": False}), encoding="utf-8")
-    regular = _regular_minify(
-        tmp_path, json.dumps({"Alpha": True, "Beta": False, "#base": True, "Ghost Mod": True, "Loose.vpk": True})
+    root = _regular_minify(
+        tmp_path,
+        json.dumps({"Alpha": True, "Beta": False, "#base": True, "Ghost Mod": True, "Loose.vpk": True}),
     )
 
-    result = ModService.import_selection(str(regular))
+    result = ModService.import_selection(str(root))
 
     assert result["status"] == "ok"
-    assert result["source"] == str(regular / "Minify" / "config" / "mods.json")
+    assert result["source"] == str(root / "config" / "mods.json")
     assert result["matched"] == 2
     assert result["enabled"] == ["Alpha"]
     assert result["disabled"] == ["Beta"]
+    assert result["copied"] == []  # nothing to copy: not present in that mods folder either
     assert result["unmatched"] == ["Ghost Mod", "Loose.vpk"]
+    assert result["failed"] == []
     states = _states(cfg_dir)
     assert states["Alpha"] is True
     assert states["Beta"] is True  # always-on mods are never switched off, same as in the grid
     assert states["#base"] is False  # system mods are not imported
-    assert (mods / "Alpha").exists() and not (mods / "Ghost Mod").exists()  # nothing installed or deleted
+    assert not (mods / "Ghost Mod").exists()
 
-    # the Minify folder itself is accepted as well
-    assert ModService.import_selection(str(regular / "Minify"))["matched"] == 2
+    # the config folder, the mods.json file itself and a quoted "Copy as path" value are accepted
+    assert ModService.find_selection_file(str(root / "config")).endswith("mods.json")
+    assert ModService.find_selection_file(str(root / "config" / "mods.json")).endswith("mods.json")
+    assert ModService.find_selection_file(f'"{root}"').endswith("mods.json")
+    assert ModService.find_selection_file(str(root / "config" / "other.json")) is None
 
 
-def test_import_selection_tolerates_missing_or_broken_selection(tmp_path):
-    empty = tmp_path / "empty"
-    empty.mkdir()
-    assert ModService.import_selection(str(empty))["status"] == "not_found"
-    assert ModService.import_selection(str(tmp_path / "nowhere"))["status"] == "not_found"
+def test_import_selection_copies_enabled_mods_missing_here(tmp_path, monkeypatch):
+    mods, cfg_dir = _mods_dir(tmp_path, monkeypatch)
+    _mod(mods, "Alpha")
+    root = _regular_minify(
+        tmp_path,
+        json.dumps({"Alpha": True, "New Hero Mod": True, "New Sounds.vpk": True, "Off Mod": False, "Ghost": True}),
+        mods=("New Hero Mod", "New Sounds.vpk", "Off Mod"),
+    )
 
-    assert ModService.import_selection(str(_regular_minify(tmp_path, "{broken")))["status"] == "invalid"
+    result = ModService.import_selection(str(root))
+
+    assert result["status"] == "ok"
+    assert result["copied"] == ["New Hero Mod", "New Sounds.vpk"]
+    assert result["enabled"] == ["Alpha"]
+    assert result["unmatched"] == ["Ghost", "Off Mod"]  # no folder there / disabled there
+    assert result["failed"] == []
+    assert (mods / "New Hero Mod" / "files" / "hero.vmat").read_text(encoding="utf-8") == "x"
+    assert (mods / "New Sounds.vpk").read_bytes() == b"vpk"
+    assert not (mods / "Off Mod").exists() and not (mods / "Ghost").exists()
+    assert (root / "mods" / "New Hero Mod").exists()  # the source is left untouched
+    states = _states(cfg_dir)
+    assert states == {"Alpha": True, "New Hero Mod": True, "New Sounds.vpk": True}
+    assert {mod["name"] for mod in ModService().get_mods()} >= {"Alpha", "New Hero Mod", "New Sounds.vpk"}
+
+
+def test_import_selection_reports_copy_failures(tmp_path, monkeypatch):
+    mods, _ = _mods_dir(tmp_path, monkeypatch)
+    root = _regular_minify(tmp_path, json.dumps({"Locked Mod": True}), mods=("Locked Mod",))
+
+    def _locked(*args, **kwargs):
+        raise OSError("locked")
+
+    monkeypatch.setattr("shutil.copytree", _locked)
+
+    result = ModService.import_selection(str(root))
+
+    assert result["status"] == "ok"
+    assert result["copied"] == [] and result["unmatched"] == []
+    assert result["failed"] == ["Locked Mod"]
+    assert not (mods / "Locked Mod").exists()  # no half-copied folder is left behind
+
+
+def test_import_selection_finds_a_standard_install_and_reports_where_it_looked(tmp_path, monkeypatch):
+    mods, _ = _mods_dir(tmp_path, monkeypatch)
+    _mod(mods, "Alpha")
+    monkeypatch.delenv("APPDATA", raising=False)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "regular"))
+    root = _regular_minify(tmp_path, json.dumps({"Alpha": True}))
+
+    assert ModService.regular_install_dirs() == [str(tmp_path / "regular" / "Dota2-Minify")]
+    assert ModService.find_selection_file(None) == str(root / "config" / "mods.json")
+    assert ModService.import_selection(None)["enabled"] == ["Alpha"]
+
+    (root / "config" / "mods.json").unlink()
+    missing = ModService.import_selection(None)
+    assert missing["status"] == "not_found"
+    assert missing["searched"] == [str(tmp_path / "regular" / "Dota2-Minify")]
+    typed = ModService.import_selection(str(tmp_path / "nowhere"))
+    assert typed["status"] == "not_found" and typed["searched"] == [str(tmp_path / "nowhere")]
+
+
+def test_import_selection_tolerates_broken_selection(tmp_path):
+    root = _regular_minify(tmp_path, "{broken")
+    assert ModService.import_selection(str(root))["status"] == "invalid"
     assert ModService.import_selection(str(_regular_minify(tmp_path, "[]")))["status"] == "invalid"
     empty_selection = ModService.import_selection(str(_regular_minify(tmp_path, "{}")))
     assert empty_selection["status"] == "ok" and empty_selection["matched"] == 0
 
 
-def test_api_import_selection_asks_for_a_folder_when_none_given(tmp_path, monkeypatch):
+def test_api_import_selection_searches_first_and_asks_only_when_needed(tmp_path, monkeypatch):
     mods, _ = _mods_dir(tmp_path, monkeypatch)
     _mod(mods, "Alpha")
-    regular = _regular_minify(tmp_path, json.dumps({"Alpha": True}))
+    monkeypatch.delenv("APPDATA", raising=False)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "regular"))
+    root = _regular_minify(tmp_path, json.dumps({"Alpha": True}))
     api = Api()
 
-    monkeypatch.setattr(api.dialog_service, "pick_folder", lambda title: None)
-    assert api.import_mod_selection()["status"] == "cancelled"
+    def _no_dialog(title):
+        raise AssertionError("the folder dialog must not open when the install is found")
 
-    asked = []
-    monkeypatch.setattr(api.dialog_service, "pick_folder", lambda title: asked.append(title) or str(regular))
+    monkeypatch.setattr(api.dialog_service, "pick_folder", _no_dialog)
     assert api.import_mod_selection()["enabled"] == ["Alpha"]
-    assert asked and isinstance(asked[0], str)
 
-    assert api.import_mod_selection(str(regular))["status"] == "ok"
+    (root / "config" / "mods.json").unlink()
+    asked = []
+    monkeypatch.setattr(api.dialog_service, "pick_folder", lambda title: asked.append(title) or None)
+    missing = api.import_mod_selection()
+    assert missing["status"] == "not_found" and asked and isinstance(asked[0], str)
+
+    monkeypatch.setattr(api.dialog_service, "pick_folder", lambda title: str(root))
+    (root / "config" / "mods.json").write_text(json.dumps({"Alpha": False}), encoding="utf-8")
+    assert api.import_mod_selection()["disabled"] == ["Alpha"]
+    assert api.import_mod_selection(str(root))["matched"] == 1  # an explicit path skips the search

@@ -132,8 +132,21 @@ def set_override(mod_name: str, categories: Optional[List[str]]) -> List[str]:
     return overrides.get(mod_name, [])
 
 
+def _vpk_paths(vpk_path: str) -> Iterator[str]:
+    """File index of a single-file VPK mod; empty for anything that is not a readable VPK."""
+    try:
+        import vpk
+
+        yield from vpk.open(vpk_path)
+    except Exception:
+        return
+
+
 def _resource_paths(mod_path: str) -> Iterator[str]:
-    """Game resource paths a mod touches: its file trees plus its path list files."""
+    """Game resource paths a mod touches: its file trees, its path list files or its VPK index."""
+    if os.path.isfile(mod_path):
+        yield from _vpk_paths(mod_path)
+        return
     for tree in ("files", "files_uncompiled"):
         root = os.path.join(mod_path, tree)
         if not os.path.isdir(root):
@@ -152,20 +165,34 @@ def _resource_paths(mod_path: str) -> Iterator[str]:
                 yield from file
         except OSError:
             continue
+    # archives shipped inside a mod folder (how the D2PFX browser installs its mods)
+    try:
+        entries = os.listdir(mod_path)
+    except OSError:
+        return
+    for name in entries:
+        if name.lower().endswith(".vpk"):
+            yield from _vpk_paths(os.path.join(mod_path, name))
 
 
-def detect(mod_path: Optional[str]) -> List[str]:
+def detect(mod_path: Optional[str], cfg: Optional[Dict[str, Any]] = None) -> List[str]:
     """Category ids guessed from the game resource paths a mod changes.
 
     Used only when neither a user override nor ``categories`` in manifest.json exists.
     A ``heroes`` path segment anywhere in ``files/``, ``files_uncompiled/``,
-    ``blacklist.txt``, ``replacer.json`` or ``remap.json`` makes the mod a hero mod.
-    Returns an empty list when nothing is recognised; never raises for a missing folder.
+    ``blacklist.txt``, ``replacer.json`` or ``remap.json``, in the file index of a
+    ``.vpk`` mod or of a ``.vpk`` archive inside the mod folder (D2PFX browser installs)
+    makes the mod a hero mod. Mods installed by the D2PFX browser also count as hero mods
+    when their manifest declares its ``heroes`` category. Returns an empty list when
+    nothing is recognised; never raises for a missing or unreadable mod.
     """
-    if not mod_path or not os.path.isdir(mod_path):
+    if not mod_path or not os.path.exists(mod_path):
         return []
     for candidate in _resource_paths(mod_path):
         if _HERO_SEGMENT.search(candidate.replace("\\", "/").lower()):
+            return ["heroes"]
+    if isinstance(cfg, dict) and cfg.get("browser") == "d2pfx":
+        if str(cfg.get("category", "")).strip().lower() == "heroes":
             return ["heroes"]
     return []
 
@@ -193,7 +220,7 @@ def resolve(
     if declared:
         return declared, SOURCE_MANIFEST
 
-    detected = detect(mod_path)
+    detected = detect(mod_path, cfg)
     if detected:
         return detected, SOURCE_AUTO
 

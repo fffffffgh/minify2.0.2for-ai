@@ -38,17 +38,31 @@
 
   function describeImport(res: ImportSelectionPayload | undefined): { ok: boolean; text: string } | null {
     if (!res) return null;
-    if (res.status === "cancelled") return { ok: false, text: $t("mods_import_cancelled") };
-    if (res.status === "not_found") return { ok: false, text: $t("mods_import_not_found") };
     if (res.status === "invalid") return { ok: false, text: $t("mods_import_invalid") };
+    if (res.status === "not_found") {
+      // without a typed path the standard locations were searched: tell where
+      const looked = importPath.trim()
+        ? ""
+        : res.searched.length > 0
+          ? ` (${$t("mods_import_looked_in", [res.searched.join("; ")])})`
+          : "";
+      return {
+        ok: false,
+        text: `${$t(importPath.trim() ? "mods_import_not_found" : "mods_import_auto_not_found")}${looked}`,
+      };
+    }
     let text = $t("mods_import_result", [
       String(res.matched),
       String(res.enabled.length),
       String(res.disabled.length),
+      String(res.copied.length),
       String(res.unmatched.length),
     ]);
     if (res.unmatched.length > 0) {
       text += ` ${$t("mods_import_unmatched", [res.unmatched.join(", ")])}`;
+    }
+    if (res.failed.length > 0) {
+      text += ` ${$t("mods_import_failed", [res.failed.join(", ")])}`;
     }
     return { ok: true, text };
   }

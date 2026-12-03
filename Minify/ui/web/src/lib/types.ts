@@ -45,14 +45,20 @@ export interface ProfilesPayload {
 
 /** Result of `import_mod_selection`: the checkbox selection of a regular Minify install applied to our mods. */
 export interface ImportSelectionPayload {
-  status: "ok" | "cancelled" | "not_found" | "invalid";
+  status: "ok" | "not_found" | "invalid";
   /** Path of the mods.json that was read, if any. */
   source: string | null;
+  /** Locations that were checked when nothing was found. */
+  searched: string[];
   matched: number;
   enabled: string[];
   disabled: string[];
-  /** Mods enabled/disabled there but not installed here. */
+  /** Mods enabled there, missing here and copied over from that install. */
+  copied: string[];
+  /** Mods of that install that could not be resolved here (disabled there, no folder). */
   unmatched: string[];
+  /** Mods that should have been copied but the copy failed. */
+  failed: string[];
 }
 
 /** Result of `clear_mods`: which mods were deleted, kept (bundled with Minify) or could not be deleted. */

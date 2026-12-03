@@ -211,6 +211,56 @@ def test_detect_reads_path_list_files_and_tolerates_missing_folders(tmp_path):
     assert categories.detect(None) == []
 
 
+def test_detect_reads_single_file_vpk_mods(tmp_path):
+    import vpk
+
+    source = tmp_path / "vpk_source"
+    _write_file(source, "materials/models/heroes/wisp/wisp.vmat")
+    hero_vpk = tmp_path / "IO Purple.vpk"
+    vpk.new(str(source)).save(str(hero_vpk))
+    assert categories.detect(str(hero_vpk)) == ["heroes"]
+
+    sound_source = tmp_path / "vpk_sound_source"
+    _write_file(sound_source, "sounds/vo/wisp/wisp_01.vsnd_c")
+    sound_vpk = tmp_path / "Io Voice.vpk"
+    vpk.new(str(sound_source)).save(str(sound_vpk))
+    assert categories.detect(str(sound_vpk)) == []
+
+    broken = tmp_path / "Broken.vpk"
+    broken.write_bytes(b"not a vpk")
+    assert categories.detect(str(broken)) == []
+
+
+def test_detect_handles_d2pfx_browser_installs(tmp_path):
+    import vpk
+
+    # a D2PFX install is a folder holding the downloaded .vpk plus a manifest.json
+    source = tmp_path / "d2pfx_source"
+    _write_file(source, "materials/models/heroes/wisp/wisp.vmat")
+    mod_dir = tmp_path / "D2PFX HEROES - IO Purple"
+    mod_dir.mkdir()
+    vpk.new(str(source)).save(str(mod_dir / "io_purple.vpk"))
+    (mod_dir / "manifest.json").write_text(
+        json.dumps({"browser": "d2pfx", "name": "IO Purple", "category": "heroes"}), encoding="utf-8"
+    )
+    assert categories.detect(str(mod_dir), {"browser": "d2pfx", "category": "heroes"}) == ["heroes"]
+    assert categories.detect(str(mod_dir)) == ["heroes"]  # from the archive alone
+
+    # the D2PFX category alone is enough when the archive has no hero paths (e.g. voice lines)
+    voice_source = tmp_path / "d2pfx_voice"
+    _write_file(voice_source, "sounds/vo/wisp/wisp_01.vsnd_c")
+    voice_dir = tmp_path / "D2PFX HEROES - IO Voice"
+    voice_dir.mkdir()
+    vpk.new(str(voice_source)).save(str(voice_dir / "io_voice.vpk"))
+    assert categories.detect(str(voice_dir), {"browser": "d2pfx", "category": "heroes"}) == ["heroes"]
+    assert categories.detect(str(voice_dir), {"browser": "d2pfx", "category": "wards"}) == []
+    assert categories.detect(str(voice_dir), {"category": "heroes"}) == []  # only D2PFX declares it
+    assert categories.resolve("IO Voice", {"browser": "d2pfx", "category": "heroes"}, {}, str(voice_dir)) == (
+        ["heroes"],
+        "auto",
+    )
+
+
 def test_resolve_detects_heroes_only_without_override_or_manifest(sandbox):
     mods_dir, _ = sandbox
     hero = _make_mod(mods_dir, "Axe Skin")
