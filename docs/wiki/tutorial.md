@@ -30,4 +30,8 @@ Steam may restart while Minify is adjusting your Dota2 launch options. Then you'
 
 You can find more mods, plugins and themes with the included browser plugins.
 
+### Switching from regular Minify
+
+Mods you installed for the regular Minify keep working: copy their folders into `Minify/mods`. To carry over the checkbox selection as well, open **Settings → Import mods from regular Minify** and pick the folder of the old install (the one that contains `Minify/config/mods.json`). Every mod that exists in both installs gets the state it had there — enabled or disabled; mods missing here are listed in the result and nothing is copied or deleted. Hero mods without a `categories` entry in their manifest are listed under **Heroes** automatically.
+
 <!-- TODO: settings, pictures.. -->

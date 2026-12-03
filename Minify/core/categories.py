@@ -12,11 +12,15 @@ Resolution order for a mod (first match wins):
    name, so it survives mod updates that rewrite ``manifest.json``).
 2. ``categories`` in the mod's ``manifest.json``. It is an ordered list: the
    first entry is the primary category used for filtering, the rest are tags.
-3. The default category (``other``) when nothing is declared.
+3. A category detected from the game resource paths the mod changes (see
+   ``detect``: currently hero mods). Nothing is written for this, so a later
+   manifest or override still wins.
+4. The default category (``other``) when nothing is declared or detected.
 """
 
 import os
-from typing import Any, Dict, List, Optional, Tuple
+import re
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 
 from core import base, config
 
@@ -41,7 +45,14 @@ DEFAULT_CATEGORY = "other"
 
 SOURCE_OVERRIDE = "override"
 SOURCE_MANIFEST = "manifest"
+SOURCE_AUTO = "auto"
 SOURCE_DEFAULT = "default"
+
+# A whole path segment "heroes" (or "hero"), e.g. materials/models/heroes/axe/axe.vmat or
+# panorama/images/heroes/icons/axe.png. A segment match keeps "heroes_old/..." out.
+_HERO_SEGMENT = re.compile(r"(?:^|/)heroes?/")
+# Mod files that list game resource paths as plain text.
+_PATH_LIST_FILES = ("blacklist.txt", "replacer.json", "remap.json")
 
 
 def get_categories() -> List[Dict[str, str]]:
@@ -121,14 +132,55 @@ def set_override(mod_name: str, categories: Optional[List[str]]) -> List[str]:
     return overrides.get(mod_name, [])
 
 
+def _resource_paths(mod_path: str) -> Iterator[str]:
+    """Game resource paths a mod touches: its file trees plus its path list files."""
+    for tree in ("files", "files_uncompiled"):
+        root = os.path.join(mod_path, tree)
+        if not os.path.isdir(root):
+            continue
+        for dirpath, _, filenames in os.walk(root):
+            relative = os.path.relpath(dirpath, root).replace(os.sep, "/")
+            prefix = "" if relative == "." else f"{relative}/"
+            for filename in filenames:
+                yield prefix + filename
+    for name in _PATH_LIST_FILES:
+        path = os.path.join(mod_path, name)
+        if not os.path.isfile(path):
+            continue
+        try:
+            with open(path, encoding="utf-8", errors="replace") as file:
+                yield from file
+        except OSError:
+            continue
+
+
+def detect(mod_path: Optional[str]) -> List[str]:
+    """Category ids guessed from the game resource paths a mod changes.
+
+    Used only when neither a user override nor ``categories`` in manifest.json exists.
+    A ``heroes`` path segment anywhere in ``files/``, ``files_uncompiled/``,
+    ``blacklist.txt``, ``replacer.json`` or ``remap.json`` makes the mod a hero mod.
+    Returns an empty list when nothing is recognised; never raises for a missing folder.
+    """
+    if not mod_path or not os.path.isdir(mod_path):
+        return []
+    for candidate in _resource_paths(mod_path):
+        if _HERO_SEGMENT.search(candidate.replace("\\", "/").lower()):
+            return ["heroes"]
+    return []
+
+
 def resolve(
     mod_name: str,
     cfg: Optional[Dict[str, Any]],
     overrides: Optional[Dict[str, List[str]]] = None,
+    mod_path: Optional[str] = None,
 ) -> Tuple[List[str], str]:
     """Resolves the categories of a mod and where they came from.
 
     ``overrides`` may be passed to avoid re-reading the override file per mod.
+    ``mod_path`` enables content based detection (see ``detect``) for mods that
+    declare nothing; without it the default category is used.
     """
     if overrides is None:
         overrides = read_overrides()
@@ -140,6 +192,10 @@ def resolve(
     declared = normalize(cfg.get("categories")) if isinstance(cfg, dict) else []
     if declared:
         return declared, SOURCE_MANIFEST
+
+    detected = detect(mod_path)
+    if detected:
+        return detected, SOURCE_AUTO
 
     return [DEFAULT_CATEGORY], SOURCE_DEFAULT
 

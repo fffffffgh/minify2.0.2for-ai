@@ -292,6 +292,8 @@
               </select>
               {#if details.category_source === "default"}
                 <span class="category-hint">{$t("category_not_set")}</span>
+              {:else if details.category_source === "auto"}
+                <span class="category-hint">{$t("category_auto_hint")}</span>
               {/if}
               <button
                 class="category-reset"

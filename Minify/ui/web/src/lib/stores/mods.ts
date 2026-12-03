@@ -1,6 +1,6 @@
 import { writable } from "svelte/store";
 
-export type CategorySource = "override" | "manifest" | "default";
+export type CategorySource = "override" | "manifest" | "default" | "auto";
 
 export interface ModItem {
   name: string;
@@ -13,7 +13,7 @@ export interface ModItem {
   preview?: string | null;
   /** Ordered category ids; the first one is the primary category used for filtering. */
   categories?: string[];
-  /** Where the categories came from: user override, manifest.json or the default. */
+  /** Where the categories came from: user override, manifest.json, detection from the mod files or the default. */
   category_source?: CategorySource;
 }
 

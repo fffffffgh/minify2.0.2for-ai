@@ -1,9 +1,13 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { t } from "../i18n";
+  import { refreshMods } from "../api";
+  import type { ImportSelectionPayload } from "../types";
 
   export let active: boolean = false;
   export let onSettingChange: ((key: string, value: any) => void) | undefined = undefined;
+  /** Called after the import changed the enabled mods (so plugins can refresh). */
+  export let onModsUpdated: (() => void) | undefined = undefined;
 
   interface SettingItem {
     key: string;
@@ -27,6 +31,47 @@
   let values: Record<string, any> = {};
 
   let newListItemInputs: Record<string, string> = {};
+
+  let importPath = "";
+  let importing = false;
+  let importResult: { ok: boolean; text: string } | null = null;
+
+  function describeImport(res: ImportSelectionPayload | undefined): { ok: boolean; text: string } | null {
+    if (!res) return null;
+    if (res.status === "cancelled") return { ok: false, text: $t("mods_import_cancelled") };
+    if (res.status === "not_found") return { ok: false, text: $t("mods_import_not_found") };
+    if (res.status === "invalid") return { ok: false, text: $t("mods_import_invalid") };
+    let text = $t("mods_import_result", [
+      String(res.matched),
+      String(res.enabled.length),
+      String(res.disabled.length),
+      String(res.unmatched.length),
+    ]);
+    if (res.unmatched.length > 0) {
+      text += ` ${$t("mods_import_unmatched", [res.unmatched.join(", ")])}`;
+    }
+    return { ok: true, text };
+  }
+
+  async function runImport() {
+    if (importing) return;
+    importing = true;
+    importResult = null;
+    try {
+      const folder = importPath.trim();
+      const res = await window.pywebview?.api?.import_mod_selection?.(folder || undefined);
+      importResult = describeImport(res);
+      if (res?.status === "ok") {
+        await refreshMods();
+        onModsUpdated?.();
+      }
+    } catch (err) {
+      console.error("Failed to import the mod selection:", err);
+      importResult = { ok: false, text: err instanceof Error ? err.message : String(err) };
+    } finally {
+      importing = false;
+    }
+  }
 
   async function loadSettings() {
     try {
@@ -334,6 +379,26 @@
             {/if}
           {/each}
           {#if sectionTitle === "Application Settings"}
+            <div class="setting-item-col import-block">
+              <div class="setting-item-row">
+                <span class="setting-label" title={$t("mods_import_hint")}>{$t("mods_import_label")}</span>
+                <div class="import-controls">
+                  <input
+                    type="text"
+                    class="setting-input import-path"
+                    placeholder={$t("mods_import_path_placeholder")}
+                    title={$t("mods_import_hint")}
+                    bind:value={importPath}
+                  />
+                  <button class="btn-action" type="button" disabled={importing} on:click={runImport}>
+                    {$t("mods_import_button")}
+                  </button>
+                </div>
+              </div>
+              {#if importResult}
+                <div class="import-result" class:error={!importResult.ok}>{importResult.text}</div>
+              {/if}
+            </div>
             <details class="advanced-settings">
               <summary>{$t("section_advanced_settings")}</summary>
               <div class="section-content">
@@ -543,6 +608,28 @@
 
   .setting-label {
     font-size: 13px;
+  }
+
+  .import-controls {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 1;
+    justify-content: flex-end;
+  }
+
+  .import-path {
+    min-width: 0;
+  }
+
+  .import-result {
+    font-size: 12px;
+    color: var(--text-secondary, #666);
+    word-break: break-word;
+  }
+
+  .import-result.error {
+    color: var(--log-error, #c0392b);
   }
 
   .setting-input {

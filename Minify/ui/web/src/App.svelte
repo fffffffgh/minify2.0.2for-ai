@@ -648,7 +648,11 @@
     </div>
 
     <div class="tab-pane" class:hidden={activeTab !== "settings"}>
-      <Settings active={activeTab === "settings"} onSettingChange={handleSettingChange} />
+      <Settings
+        active={activeTab === "settings"}
+        onSettingChange={handleSettingChange}
+        onModsUpdated={handleModsUpdated}
+      />
     </div>
 
     {#each pluginTabs as plugin}

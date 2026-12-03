@@ -14,7 +14,10 @@ Resolution order for a mod (first match wins):
    name, so it survives mod updates that rewrite ``manifest.json``).
 2. ``categories`` in the mod's ``manifest.json``. It is an ordered list: the
    first entry is the primary category used for filtering, the rest are tags.
-3. The default category (``other``) when nothing is declared.
+3. A category detected from the game resource paths the mod changes (see
+   ``detect``: currently hero mods). Nothing is written for this, so a later
+   manifest or override still wins.
+4. The default category (``other``) when nothing is declared or detected.
 
 ## `get_categories()`
 
@@ -168,11 +171,43 @@ def set_override(mod_name: str, categories: Optional[List[str]]) -> List[str]:
 
 </details>
 
-## `resolve(mod_name, cfg, overrides)`
+## `detect(mod_path)`
+
+Category ids guessed from the game resource paths a mod changes.
+
+Used only when neither a user override nor ``categories`` in manifest.json exists.
+A ``heroes`` path segment anywhere in ``files/``, ``files_uncompiled/``,
+``blacklist.txt``, ``replacer.json`` or ``remap.json`` makes the mod a hero mod.
+Returns an empty list when nothing is recognised; never raises for a missing folder.
+
+<details open><summary>Source</summary>
+
+```python
+def detect(mod_path: Optional[str]) -> List[str]:
+    """Category ids guessed from the game resource paths a mod changes.
+
+    Used only when neither a user override nor ``categories`` in manifest.json exists.
+    A ``heroes`` path segment anywhere in ``files/``, ``files_uncompiled/``,
+    ``blacklist.txt``, ``replacer.json`` or ``remap.json`` makes the mod a hero mod.
+    Returns an empty list when nothing is recognised; never raises for a missing folder.
+    """
+    if not mod_path or not os.path.isdir(mod_path):
+        return []
+    for candidate in _resource_paths(mod_path):
+        if _HERO_SEGMENT.search(candidate.replace("\\", "/").lower()):
+            return ["heroes"]
+    return []
+```
+
+</details>
+
+## `resolve(mod_name, cfg, overrides, mod_path)`
 
 Resolves the categories of a mod and where they came from.
 
 ``overrides`` may be passed to avoid re-reading the override file per mod.
+``mod_path`` enables content based detection (see ``detect``) for mods that
+declare nothing; without it the default category is used.
 
 <details open><summary>Source</summary>
 
@@ -181,10 +216,13 @@ def resolve(
     mod_name: str,
     cfg: Optional[Dict[str, Any]],
     overrides: Optional[Dict[str, List[str]]] = None,
+    mod_path: Optional[str] = None,
 ) -> Tuple[List[str], str]:
     """Resolves the categories of a mod and where they came from.
 
     ``overrides`` may be passed to avoid re-reading the override file per mod.
+    ``mod_path`` enables content based detection (see ``detect``) for mods that
+    declare nothing; without it the default category is used.
     """
     if overrides is None:
         overrides = read_overrides()
@@ -196,6 +234,10 @@ def resolve(
     declared = normalize(cfg.get("categories")) if isinstance(cfg, dict) else []
     if declared:
         return declared, SOURCE_MANIFEST
+
+    detected = detect(mod_path)
+    if detected:
+        return detected, SOURCE_AUTO
 
     return [DEFAULT_CATEGORY], SOURCE_DEFAULT
 ```

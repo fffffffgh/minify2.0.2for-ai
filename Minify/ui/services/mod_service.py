@@ -1,7 +1,7 @@
 import base64
 import json
 import os
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 import vpk
 from core import base, categories, config, fs, localization, mods_shared, utils
@@ -21,7 +21,7 @@ class ModService:
         mod_path = os.path.join(base.mods_dir, mod_name)
         cfg = manifest_utils.get_mod(mod_path) if os.path.isdir(mod_path) else {}
         categories.set_override(mod_name, cats if isinstance(cats, (list, tuple)) else None)
-        resolved, source = categories.resolve(mod_name, cfg)
+        resolved, source = categories.resolve(mod_name, cfg, mod_path=mod_path)
         return {"name": mod_name, **categories.describe(resolved, source)}
 
     @staticmethod
@@ -69,7 +69,7 @@ class ModService:
                 if not conditions.workshop_installed and conditions.is_workshop_required_mod(mod_path, cfg):
                     untickable = True
             preview = self.get_mod_preview(mod_path)
-            resolved, source = categories.resolve(mod, cfg, overrides)
+            resolved, source = categories.resolve(mod, cfg, overrides, mod_path)
             mods_data.append(
                 {
                     "name": mod,
@@ -391,7 +391,7 @@ class ModService:
             if isinstance(cfg, dict) and cfg.get("name"):
                 display_name = str(cfg["name"])
 
-        category_info = categories.describe(*categories.resolve(mod_name, cfg))
+        category_info = categories.describe(*categories.resolve(mod_name, cfg, mod_path=mod_path))
 
         if not os.path.isdir(mod_path):
             return {
@@ -439,6 +439,75 @@ class ModService:
                     continue
             mods_shared.set_state(mod_name, bool(enabled))
         return True
+
+    @staticmethod
+    def find_selection_file(folder: str) -> Optional[str]:
+        """``config/mods.json`` of a regular Minify install; accepts its root or its ``Minify`` folder."""
+        for root in (folder, os.path.join(folder, "Minify")):
+            candidate = os.path.join(root, "config", "mods.json")
+            if os.path.isfile(candidate):
+                return candidate
+        return None
+
+    @staticmethod
+    def _read_selection(path: str) -> Optional[Dict[str, bool]]:
+        """``{mod folder name: enabled}`` from a regular Minify install; None when the file is unusable."""
+        data = config.read_json_file(path)
+        if not isinstance(data, dict):
+            return None
+        if not data:
+            # read_json_file swallows parse errors: tell a broken file apart from an empty one
+            try:
+                with open(path, encoding="utf-8", errors="replace") as file:
+                    raw = file.read().strip()
+            except OSError:
+                raw = ""
+            if raw not in ("", "{}"):
+                return None
+        return {
+            str(name): bool(value)
+            for name, value in data.items()
+            if isinstance(name, str) and not mods_shared.is_system_mod(name)
+        }
+
+    @staticmethod
+    def import_selection(folder: str) -> Dict[str, Any]:
+        """
+        Copies the checkbox selection of a regular Minify install (``config/mods.json``) onto the
+        mods installed here: enabled there -> enabled here, disabled there -> disabled here, for
+        every mod that exists in both. Mods unknown here are only reported; nothing is installed
+        or deleted. System (``#``) mods are ignored.
+        """
+        result: Dict[str, Any] = {
+            "status": "ok",
+            "source": None,
+            "matched": 0,
+            "enabled": [],
+            "disabled": [],
+            "unmatched": [],
+        }
+        source = ModService.find_selection_file(folder)
+        if source is None:
+            result["status"] = "not_found"
+            return result
+        selection = ModService._read_selection(source)
+        if selection is None:
+            result["status"] = "invalid"
+            result["source"] = source
+            return result
+
+        mods_shared.scan_mods()
+        installed = {mod for mod in mods_shared.mods_alphabetical if not mods_shared.is_system_mod(mod)}
+        matched = {name: enabled for name, enabled in selection.items() if name in installed}
+        if matched:
+            ModService().set_mods(matched)
+
+        result["source"] = source
+        result["matched"] = len(matched)
+        result["enabled"] = sorted(name for name, enabled in matched.items() if enabled)
+        result["disabled"] = sorted(name for name, enabled in matched.items() if not enabled)
+        result["unmatched"] = sorted(name for name in selection if name not in installed)
+        return result
 
     @staticmethod
     def clear_mods() -> Dict[str, Any]:

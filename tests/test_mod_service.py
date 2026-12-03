@@ -91,3 +91,68 @@ def test_api_clear_mods_refuses_while_patching(tmp_path, monkeypatch):
     monkeypatch.setattr(api.patch_service, "is_patching", lambda: False)
     assert api.clear_mods() == {"status": "ok", "removed": ["User Mod"], "skipped": [], "failed": []}
     assert not user_mod.exists()
+
+
+def _regular_minify(tmp_path, mods_json):
+    """A fake regular Minify install: <root>/Minify/config/mods.json."""
+    config_dir = tmp_path / "regular" / "Minify" / "config"
+    config_dir.mkdir(parents=True, exist_ok=True)
+    (config_dir / "mods.json").write_text(mods_json, encoding="utf-8")
+    return tmp_path / "regular"
+
+
+def test_import_selection_mirrors_regular_minify_selection(tmp_path, monkeypatch):
+    mods, cfg_dir = _mods_dir(tmp_path, monkeypatch)
+    _mod(mods, "Alpha")
+    _mod(mods, "Beta", {"always": True})
+    _mod(mods, "#base")
+    (cfg_dir / "mods.json").write_text(json.dumps({"Alpha": False, "Beta": True, "#base": False}), encoding="utf-8")
+    regular = _regular_minify(
+        tmp_path, json.dumps({"Alpha": True, "Beta": False, "#base": True, "Ghost Mod": True, "Loose.vpk": True})
+    )
+
+    result = ModService.import_selection(str(regular))
+
+    assert result["status"] == "ok"
+    assert result["source"] == str(regular / "Minify" / "config" / "mods.json")
+    assert result["matched"] == 2
+    assert result["enabled"] == ["Alpha"]
+    assert result["disabled"] == ["Beta"]
+    assert result["unmatched"] == ["Ghost Mod", "Loose.vpk"]
+    states = _states(cfg_dir)
+    assert states["Alpha"] is True
+    assert states["Beta"] is True  # always-on mods are never switched off, same as in the grid
+    assert states["#base"] is False  # system mods are not imported
+    assert (mods / "Alpha").exists() and not (mods / "Ghost Mod").exists()  # nothing installed or deleted
+
+    # the Minify folder itself is accepted as well
+    assert ModService.import_selection(str(regular / "Minify"))["matched"] == 2
+
+
+def test_import_selection_tolerates_missing_or_broken_selection(tmp_path):
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    assert ModService.import_selection(str(empty))["status"] == "not_found"
+    assert ModService.import_selection(str(tmp_path / "nowhere"))["status"] == "not_found"
+
+    assert ModService.import_selection(str(_regular_minify(tmp_path, "{broken")))["status"] == "invalid"
+    assert ModService.import_selection(str(_regular_minify(tmp_path, "[]")))["status"] == "invalid"
+    empty_selection = ModService.import_selection(str(_regular_minify(tmp_path, "{}")))
+    assert empty_selection["status"] == "ok" and empty_selection["matched"] == 0
+
+
+def test_api_import_selection_asks_for_a_folder_when_none_given(tmp_path, monkeypatch):
+    mods, _ = _mods_dir(tmp_path, monkeypatch)
+    _mod(mods, "Alpha")
+    regular = _regular_minify(tmp_path, json.dumps({"Alpha": True}))
+    api = Api()
+
+    monkeypatch.setattr(api.dialog_service, "pick_folder", lambda title: None)
+    assert api.import_mod_selection()["status"] == "cancelled"
+
+    asked = []
+    monkeypatch.setattr(api.dialog_service, "pick_folder", lambda title: asked.append(title) or str(regular))
+    assert api.import_mod_selection()["enabled"] == ["Alpha"]
+    assert asked and isinstance(asked[0], str)
+
+    assert api.import_mod_selection(str(regular))["status"] == "ok"

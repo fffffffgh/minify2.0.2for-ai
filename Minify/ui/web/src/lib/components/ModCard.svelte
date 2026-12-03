@@ -8,7 +8,7 @@
   export let preview: string | null | undefined = undefined;
   export let categoryLabel: string | undefined = undefined;
   export let categoryTags: string[] = [];
-  export let categorySource: "override" | "manifest" | "default" = "default";
+  export let categorySource: "override" | "manifest" | "default" | "auto" = "default";
   export let ontoggle: (value: boolean) => void;
   export let onDetails: ((name: string) => void) | undefined = undefined;
 
@@ -17,7 +17,11 @@
     (effectiveName || "").replace(/^[^a-zA-Z0-9]+/, "").charAt(0) || (effectiveName || "").charAt(0)
   ).toUpperCase();
   $: categoryTitle =
-    categoryLabel && categorySource === "default" ? `${categoryLabel} (${$t("category_not_set")})` : categoryLabel;
+    categorySource === "default"
+      ? `${categoryLabel} (${$t("category_not_set")})`
+      : categorySource === "auto"
+        ? `${categoryLabel} — ${$t("category_auto_hint")}`
+        : categoryLabel;
 
   function handleToggle() {
     if (always || untickable) return;

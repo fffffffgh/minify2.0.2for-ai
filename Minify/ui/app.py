@@ -106,6 +106,26 @@ class Api:
     def set_mod_categories(self, mod_name: str, cats: Any) -> Dict[str, Any]:
         return self.mod_service.set_mod_categories(mod_name, cats)
 
+    def import_mod_selection(self, folder: Optional[str] = None) -> Dict[str, Any]:
+        """Copies the checkbox selection of a regular Minify install onto the mods installed here."""
+        from core import localization
+
+        if not folder:
+            title = localization.get_for_locale(config.get("locale", "en")).get(
+                "mods_import_dialog_title", "Select the regular Minify folder"
+            )
+            folder = self.dialog_service.pick_folder(title)
+            if not folder:
+                return {
+                    "status": "cancelled",
+                    "source": None,
+                    "matched": 0,
+                    "enabled": [],
+                    "disabled": [],
+                    "unmatched": [],
+                }
+        return self.mod_service.import_selection(folder)
+
     def get_profiles(self) -> Dict[str, Any]:
         return self.profile_service.get_profiles()
 

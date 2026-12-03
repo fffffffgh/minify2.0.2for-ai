@@ -165,3 +165,78 @@ def test_api_exposes_categories_in_ui_order():
     from ui import Api
 
     assert [category["id"] for category in Api().get_categories()] == list(categories.CATEGORY_IDS)
+
+
+def _write_file(mod_dir, relative):
+    path = mod_dir / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("x", encoding="utf-8")
+    return path
+
+
+@pytest.mark.parametrize(
+    "relative, expected",
+    [
+        ("files/materials/models/heroes/axe/axe.vmat", ["heroes"]),
+        ("files_uncompiled/panorama/images/heroes/icons/axe.png", ["heroes"]),
+        ("files/models/heroes/axe/axe.vmdl", ["heroes"]),
+        ("files/sounds/vo/axe/axe_01.vsnd_c", []),
+        ("files/models/creeps/laneradiant/ranged/ranged.vmdl", []),
+        ("files/materials/models/heroes_old/axe.vmat", []),
+        ("files/panorama/images/hud/hero_portraits.png", []),
+    ],
+)
+def test_detect_recognises_hero_mods_by_game_paths(tmp_path, relative, expected):
+    mod_dir = tmp_path / "Some Hero Mod"
+    mod_dir.mkdir()
+    _write_file(mod_dir, relative)
+
+    assert categories.detect(str(mod_dir)) == expected
+
+
+def test_detect_reads_path_list_files_and_tolerates_missing_folders(tmp_path):
+    blacklist = tmp_path / "Hero Blacklist"
+    blacklist.mkdir()
+    (blacklist / "blacklist.txt").write_text("materials/models/heroes/juggernaut/*\n", encoding="utf-8")
+    assert categories.detect(str(blacklist)) == ["heroes"]
+
+    replacer = tmp_path / "Hero Replacer"
+    replacer.mkdir()
+    (replacer / "replacer.json").write_text(
+        '{"materials\\\\models\\\\heroes\\\\axe\\\\axe.vmat": "files/axe.vmat"}', encoding="utf-8"
+    )
+    assert categories.detect(str(replacer)) == ["heroes"]
+
+    assert categories.detect(str(tmp_path / "missing")) == []
+    assert categories.detect(None) == []
+
+
+def test_resolve_detects_heroes_only_without_override_or_manifest(sandbox):
+    mods_dir, _ = sandbox
+    hero = _make_mod(mods_dir, "Axe Skin")
+    _write_file(hero, "files/materials/models/heroes/axe/axe.vmat")
+    voice = _make_mod(mods_dir, "Axe Voice")
+    _write_file(voice, "files/sounds/vo/axe/axe_01.vsnd_c")
+    declared = _make_mod(mods_dir, "Declared", {"categories": ["sounds"]})
+    _write_file(declared, "files/materials/models/heroes/axe/axe.vmat")
+    hero_path = str(hero)
+
+    assert categories.resolve("Axe Skin", {}, mod_path=hero_path) == (["heroes"], "auto")
+    assert categories.resolve("Axe Skin", {}) == (["other"], "default")  # no folder -> no guessing
+    assert categories.resolve("Axe Voice", {}, mod_path=str(voice)) == (["other"], "default")
+    assert categories.resolve("Declared", {"categories": ["sounds"]}, mod_path=str(declared)) == (
+        ["sounds"],
+        "manifest",
+    )
+    assert categories.resolve("Axe Skin", {}, {"Axe Skin": ["interface"]}, hero_path) == (["interface"], "override")
+
+    service = ModService()
+    mods = {mod["name"]: mod for mod in service.get_mods()}
+    assert (mods["Axe Skin"]["categories"], mods["Axe Skin"]["category_source"]) == (["heroes"], "auto")
+    assert mods["Axe Voice"]["category_source"] == "default"
+    details = service.get_mod_details("Axe Skin")
+    assert (details["categories"], details["category_source"]) == (["heroes"], "auto")
+
+    # a user decision still wins, and resetting falls back to the detected category
+    assert service.set_mod_categories("Axe Skin", ["effects"])["category_source"] == "override"
+    assert service.set_mod_categories("Axe Skin", None)["category_source"] == "auto"

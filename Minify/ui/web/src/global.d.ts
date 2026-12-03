@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 
-import type { ClearModsPayload, ProfilesPayload } from "./lib/types";
+import type { ClearModsPayload, ImportSelectionPayload, ProfilesPayload } from "./lib/types";
 
 export {};
 
@@ -68,7 +68,12 @@ declare global {
         set_mod_categories: (
           modName: string,
           categories: string[] | null,
-        ) => Promise<{ name: string; categories: string[]; category_source: "override" | "manifest" | "default" }>;
+        ) => Promise<{
+          name: string;
+          categories: string[];
+          category_source: "override" | "manifest" | "default" | "auto";
+        }>;
+        import_mod_selection: (folder?: string) => Promise<ImportSelectionPayload>;
         get_profiles: () => Promise<ProfilesPayload>;
         save_profile: (name?: string, profileId?: string | null) => Promise<ProfilesPayload>;
         rename_profile: (profileId: string, name: string) => Promise<ProfilesPayload>;
